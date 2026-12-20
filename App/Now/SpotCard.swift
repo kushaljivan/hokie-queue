@@ -1,0 +1,156 @@
+import SwiftUI
+import HokieQueueCore
+
+/// Everything a card needs to draw itself.
+struct CardInfo {
+    struct Badge {
+        var text: String
+        var unit: String?
+        var level: WaitLevel?
+        var pill = false          // busyness shown as a words-only pill
+        var small = false         // long text such as "No estimate yet"
+        var dimmed = false        // stale reading
+    }
+    var name: String
+    var subtitle: String?
+    var badge: Badge
+    var barPercent: Int?
+    var isClosed: Bool
+    var isHall: Bool
+}
+
+extension CardInfo {
+    static func make(_ spot: Spot, engine: EstimateEngine, now: Date) -> CardInfo {
+        if spot.isHall { return hall(spot, engine: engine, now: now) }
+        let r = engine.reading(for: spot.id, at: now)
+        let level = WaitLevel.of(r, category: spot.category)
+        switch r {
+        case .closed:
+            return CardInfo(name: spot.name, subtitle: spot.subtitle, badge: .init(text: "Closed"),
+                            barPercent: nil, isClosed: true, isHall: false)
+        case .noEstimate:
+            return CardInfo(name: spot.name, subtitle: spot.subtitle,
+                            badge: .init(text: "No estimate yet", small: true),
+                            barPercent: nil, isClosed: false, isHall: false)
+        case .liveUnavailable:
+            return CardInfo(name: spot.name, subtitle: "Live data unavailable", badge: .init(text: "—"),
+                            barPercent: nil, isClosed: false, isHall: false)
+        case .occupancy(let p, let at, let stale):
+            return CardInfo(name: spot.name, subtitle: updatedText(at, now: now),
+                            badge: .init(text: r.primaryText, unit: r.unitText, level: level, dimmed: stale),
+                            barPercent: p, isClosed: false, isHall: false)
+        case .busyness:
+            return CardInfo(name: spot.name, subtitle: spot.subtitle,
+                            badge: .init(text: r.primaryText, level: level, pill: true),
+                            barPercent: nil, isClosed: false, isHall: false)
+        case .minutes:
+            return CardInfo(name: spot.name, subtitle: spot.subtitle,
+                            badge: .init(text: r.primaryText, unit: r.unitText, level: level),
+                            barPercent: nil, isClosed: false, isHall: false)
+        }
+    }
+
+    private static func hall(_ spot: Spot, engine: EstimateEngine, now: Date) -> CardInfo {
+        let s = engine.hallSummary(spot.id, at: now)
+        guard s.openCount > 0, let lo = s.minMinutes, let hi = s.maxMinutes, let best = s.shortest else {
+            return CardInfo(name: spot.name, subtitle: "Closed now", badge: .init(text: "Closed"),
+                            barPercent: nil, isClosed: true, isHall: true)
+        }
+        let r = WaitReading.minutes(lo)
+        var sub = "\(s.openCount) open · "
+        if s.openCount == 1 || lo == hi {
+            sub += lo == 0 ? "No line" : "~\(lo) min"
+        } else {
+            sub += "\(lo)–\(hi) min"
+        }
+        if s.openCount > 1 { sub += " · \(best.name) shortest" }
+        return CardInfo(name: spot.name, subtitle: sub,
+                        badge: .init(text: r.primaryText, unit: r.unitText,
+                                     level: WaitLevel.of(r, category: spot.category)),
+                        barPercent: nil, isClosed: false, isHall: true)
+    }
+
+    private static func updatedText(_ at: Date, now: Date) -> String {
+        let mins = max(0, Int(now.timeIntervalSince(at) / 60))
+        if mins < 1 { return "Updated just now" }
+        if mins < 60 { return "Updated \(mins) min ago" }
+        return "Updated " + RelativeDateTimeFormatter().localizedString(for: at, relativeTo: now)
+    }
+}
+
+struct SpotCard: View {
+    let info: CardInfo
+
+    var body: some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(info.name)
+                    .font(.system(size: 16, weight: .semibold))
+                    .foregroundStyle(Color(hex: 0x2B2420))
+                if let sub = info.subtitle {
+                    Text(sub)
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.cardSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if let p = info.barPercent, !info.isClosed { OccupancyBar(percent: p, level: info.badge.level) .padding(.top, 5) }
+            }
+            Spacer(minLength: 8)
+            WaitBadge(badge: info.badge)
+            if info.isHall {
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Theme.cardSecondary.opacity(0.7))
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.cream))
+        .opacity(info.isClosed ? 0.5 : 1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct WaitBadge: View {
+    let badge: CardInfo.Badge
+
+    var body: some View {
+        let c = Theme.colors(for: badge.level)
+        Group {
+            if badge.pill {
+                Text(badge.text).font(.system(size: 13, weight: .heavy))
+                    .padding(.horizontal, 12).padding(.vertical, 7)
+                    .background(Capsule().fill(c.bg))
+            } else if badge.small {
+                Text(badge.text).font(.system(size: 12, weight: .bold))
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(c.bg))
+            } else if badge.level == nil {
+                Text(badge.text).font(.system(size: 13, weight: .bold))
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(c.bg))
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 2) {
+                    Text(badge.text).font(.system(size: 19, weight: .heavy)).monospacedDigit()
+                    if let u = badge.unit { Text(u).font(.system(size: 11, weight: .bold)).opacity(0.8) }
+                }
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(c.bg))
+            }
+        }
+        .foregroundStyle(c.fg)
+        .opacity(badge.dimmed ? 0.45 : 1)
+    }
+}
+
+struct OccupancyBar: View {
+    let percent: Int
+    let level: WaitLevel?
+    var body: some View {
+        let fg = Theme.colors(for: level).fg
+        Capsule().fill(Color(hex: 0xEADFCF)).frame(width: 90, height: 6)
+            .overlay(alignment: .leading) {
+                Capsule().fill(fg.opacity(0.85)).frame(width: 90 * CGFloat(min(max(percent, 0), 100)) / 100, height: 6)
+            }
+    }
+}

@@ -32,6 +32,15 @@ final class AppModel {
         }
     }
 
+    /// Current time; DEBUG builds can pin it with HQ_FAKE_NOW (ISO 8601) to exercise open states.
+    private var clock: Date {
+        #if DEBUG
+        if let s = ProcessInfo.processInfo.environment["HQ_FAKE_NOW"],
+           let d = ISO8601DateFormatter().date(from: s) { return d }
+        #endif
+        return Date()
+    }
+
     var installId: UUID { InstallID.get(defaults) }
 
     func onForeground() async {
@@ -39,7 +48,7 @@ final class AppModel {
         #if DEBUG
         Logger(subsystem: "HokieQueue", category: "lifecycle").notice("onForeground ran")
         #endif
-        now = Date()
+        now = clock
         if snapshot == nil, let cached = cache.load() { apply(cached) }
         evaluateFeedbackOncePerForeground()
         isLoading = true
@@ -57,10 +66,10 @@ final class AppModel {
             // Keep whatever we have (cached or nothing); the UI shows the offline label / empty state.
             isOffline = true
         }
-        now = Date()
+        now = clock
     }
 
-    func tick() { now = Date() }
+    func tick() { now = clock }
 
     func markBackgrounded() { feedbackChecked = false }
 

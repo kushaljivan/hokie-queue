@@ -1,0 +1,174 @@
+import SwiftUI
+import HokieQueueCore
+
+struct NowView: View {
+    @Environment(AppModel.self) private var model
+    @State private var chip: SpotCategory = .dining
+    @State private var path: [Spot] = []
+    @State private var showAbout = false
+
+    private static let timeFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.timeZone = Eastern.timeZone
+        f.dateFormat = "EEEE · h:mm a"
+        return f
+    }()
+
+    static func sorted(_ spots: [Spot], engine: EstimateEngine, now: Date) -> [(Spot, CardInfo)] {
+        let items = spots.map { ($0, CardInfo.make($0, engine: engine, now: now)) }
+        return items.filter { !$0.1.isClosed } + items.filter { $0.1.isClosed }   // stable partition
+    }
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ScreenBackground {
+                if let snap = model.snapshot, let engine = model.engine {
+                    content(snap, engine)
+                } else if model.isLoading {
+                    ProgressView().tint(Theme.cream)
+                } else {
+                    VStack(spacing: 12) {
+                        Text("Can't load wait times").font(.headline).foregroundStyle(Theme.cream)
+                        Text("Check your connection and try again.")
+                            .font(.subheadline).foregroundStyle(Theme.cream.opacity(0.7))
+                        Button("Retry") { Task { await model.onForeground() } }
+                            .buttonStyle(.borderedProminent).tint(Theme.orange)
+                    }
+                    .padding()
+                }
+            }
+            .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(for: Spot.self) { spot in
+                if spot.isHall {
+                    HallView(hall: spot, onSelect: select)
+                } else {
+                    SpotDetailView(spot: spot)
+                }
+            }
+            .sheet(isPresented: $showAbout) { AboutView() }
+            #if DEBUG
+            .task(id: model.snapshot != nil) { applyDebugLaunchOverrides() }
+            #endif
+        }
+    }
+
+    #if DEBUG
+    /// Screenshot helpers: HQ_CHIP=gym|nightlife, HQ_HALL=<spot id>.
+    private func applyDebugLaunchOverrides() {
+        let env = ProcessInfo.processInfo.environment
+        switch env["HQ_CHIP"] {
+        case "gym": chip = .gym
+        case "nightlife": chip = .nightlife
+        default: break
+        }
+        if let id = env["HQ_HALL"], path.isEmpty, let hall = model.snapshot?.spots.first(where: { $0.id == id }) {
+            path = [hall]
+        }
+    }
+    #endif
+
+    private func select(_ spot: Spot) {
+        if !spot.isHall { model.recordView(of: spot) }
+        path.append(spot)
+    }
+
+    private func content(_ snap: Snapshot, _ engine: EstimateEngine) -> some View {
+        let top = snap.spots.filter { $0.active && $0.parentId == nil }
+        let hasNightlife = top.contains { $0.category == .nightlife }
+        let selected = (chip == .nightlife && !hasNightlife) ? SpotCategory.dining : chip
+        return ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                header(snap, hasNightlife: hasNightlife, selected: selected)
+                switch selected {
+                case .dining:
+                    section("Grab & go", top.filter { $0.category == .dining && ($0.isHall || $0.display == .minutes) }, engine)
+                    section("All-you-can-eat", top.filter { $0.category == .dining && !$0.isHall && $0.display == .busyness }, engine)
+                case .gym:
+                    section("Gyms · live", top.filter { $0.category == .gym }, engine)
+                case .nightlife:
+                    section("Main St tonight", top.filter { $0.category == .nightlife }, engine)
+                }
+            }
+            .padding(.horizontal, 16)
+        }
+        .contentMargins(.bottom, 72, for: .scrollContent)
+        .refreshable { await model.onForeground() }
+    }
+
+    private func header(_ snap: Snapshot, hasNightlife: Bool, selected: SpotCategory) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Self.timeFormatter.string(from: model.now).uppercased())
+                        .font(.system(size: 12, weight: .semibold)).tracking(0.8)
+                        .foregroundStyle(Theme.cream.opacity(0.75))
+                    Text("Hokie Queue")
+                        .font(.system(size: 30, weight: .heavy))
+                        .foregroundStyle(.white)
+                }
+                Spacer()
+                Button { showAbout = true } label: {
+                    Image(systemName: "info.circle").font(.system(size: 20))
+                        .foregroundStyle(Theme.cream.opacity(0.85))
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("About")
+            }
+            .padding(.top, 8)
+            if model.isOffline { OfflineLabel(fetchedAt: snap.fetchedAt, now: model.now).padding(.top, 4) }
+            HStack(spacing: 6) {
+                chipButton("Dining", .dining, selected)
+                chipButton("Gyms", .gym, selected)
+                if hasNightlife { chipButton("Nightlife", .nightlife, selected) }
+            }
+            .padding(.top, 12).padding(.bottom, 4)
+        }
+    }
+
+    private func chipButton(_ title: String, _ cat: SpotCategory, _ selected: SpotCategory) -> some View {
+        Button { chip = cat } label: {
+            Text(title)
+                .font(.system(size: 14, weight: .bold))
+                .foregroundStyle(.white)
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .background(Capsule().fill(selected == cat ? Theme.orange : Color.white.opacity(0.14)))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected == cat ? .isSelected : [])
+    }
+
+    @ViewBuilder
+    private func section(_ title: String, _ spots: [Spot], _ engine: EstimateEngine) -> some View {
+        if !spots.isEmpty {
+            Text(title.uppercased())
+                .font(.system(size: 11.5, weight: .bold)).tracking(0.7)
+                .foregroundStyle(Theme.cream.opacity(0.8))
+                .padding(.horizontal, 4).padding(.top, 16).padding(.bottom, 7)
+            VStack(spacing: 8) {
+                ForEach(Self.sorted(spots, engine: engine, now: model.now), id: \.0.id) { spot, info in
+                    Button { select(spot) } label: { SpotCard(info: info) }
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+#if DEBUG
+extension AppModel {
+    /// Model backed by `Snapshot.preview` at its Tuesday-lunchtime moment.
+    static var preview: AppModel {
+        let m = AppModel()
+        m.snapshot = .preview
+        m.engine = EstimateEngine(snapshot: .preview)
+        m.now = Snapshot.previewNow
+        return m
+    }
+}
+
+#Preview("Now") {
+    NowView().environment(AppModel.preview).preferredColorScheme(.dark)
+}
+#endif
+typealias SpotCategory = HokieQueueCore.Category

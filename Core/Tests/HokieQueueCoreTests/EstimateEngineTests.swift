@@ -10,18 +10,7 @@ func et(_ y: Int, _ mo: Int, _ d: Int, _ h: Int, _ mi: Int) -> Date {
 
 func fixture(estimates: [Estimate] = [], gameDays: Set<String> = [], gym: [GymReading] = [],
              gymHours: Bool = false) -> Snapshot {
-    let spots = [
-        Spot(id: "burger-37", name: "Burger 37", category: .dining, display: .minutes, parentId: "squires"),
-        Spot(id: "d2", name: "D2", category: .dining, display: .busyness),
-        Spot(id: "sharkeys", name: "Sharkey's", category: .nightlife, display: .minutes),
-        Spot(id: "mccomas", name: "McComas", category: .gym, display: .occupancy),
-    ]
-    var periods = (2...6).map { OpenPeriod(spotId: "burger-37", weekday: $0, opensMin: 600, closesMin: 1200) }
-    periods += (2...6).map { OpenPeriod(spotId: "d2", weekday: $0, opensMin: 600, closesMin: 1200) }
-    if gymHours { periods += (1...7).map { OpenPeriod(spotId: "mccomas", weekday: $0, opensMin: 360, closesMin: 1380) } }
-    periods.append(OpenPeriod(spotId: "sharkeys", weekday: 6, opensMin: 1260, closesMin: 1560))
-    return Snapshot(spots: spots, periods: periods, estimates: estimates, gameDays: gameDays,
-                    gym: gym, fetchedAt: et(2027, 3, 9, 12, 0))
+    Snapshot.fixture(estimates: estimates, gameDays: gameDays, gym: gym, gymHours: gymHours)
 }
 
 func est(_ id: String, _ wd: Int, _ slot: Int, _ v: Int, _ t: DayType = .regular) -> Estimate {
