@@ -17,6 +17,7 @@ struct LaterTodayView: View {
                     }
                 }
                 .contentMargins(.bottom, Theme.tabBarClearance, for: .scrollContent)
+                .defaultScrollAnchor(ProcessInfo.processInfo.environment["HQ_SCROLL_BOTTOM"] == "1" ? .bottom : .top)
             }
             .navigationTitle("Later today")
         }
@@ -119,15 +120,21 @@ struct LaterTodayView: View {
             let now = model.now
             let day = SpotDetailView.serviceDay(spot.id, periods: snap.periods, now: now)
             let currentSlot = Eastern.slot(day.minute)
-            let rows = engine.isOpen(spot.id, at: now)
-                ? engine.curve(for: spot.id, at: now).filter { $0.time.minute >= currentSlot } : []
+            let open = engine.isOpen(spot.id, at: now)
+            let rows = engine.curve(for: spot.id, at: now).filter { $0.time.minute >= currentSlot }
             if rows.isEmpty {
                 note("Closed for the rest of today")
             } else {
-                let best = engine.bestUpcoming(for: spot.id, at: now)
+                // Lowest value among remaining rows, earliest on ties.
+                let best = rows.reduce(rows[0]) { $1.value < $0.value ? $1 : $0 }
                 VStack(spacing: 8) {
+                    if !open {
+                        Text("Opens \(SpotDetailView.timeString(rows[0].date))")
+                            .font(.system(size: 15, weight: .semibold)).foregroundStyle(Theme.cream.opacity(0.85))
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 2)
+                    }
                     ForEach(rows, id: \.time.minute) { p in
-                        row(p, spot: spot, isNow: p.time.minute == currentSlot, isBest: p == best)
+                        row(p, spot: spot, isNow: open && p.time.minute == currentSlot, isBest: p == best)
                     }
                 }
             }
