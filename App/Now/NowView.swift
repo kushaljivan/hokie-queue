@@ -68,6 +68,9 @@ struct NowView: View {
         if let id = env["HQ_HALL"], path.isEmpty, let hall = model.snapshot?.spots.first(where: { $0.id == id }) {
             path = [hall]
         }
+        if let id = env["HQ_SPOT"], path.isEmpty, let spot = model.snapshot?.spots.first(where: { $0.id == id }) {
+            path = [spot]
+        }
     }
     #endif
 
