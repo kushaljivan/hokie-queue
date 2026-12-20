@@ -41,14 +41,15 @@ public enum Eastern {
     /// Floor to a 15-minute slot.
     public static func slot(_ minute: Int) -> Int { minute / 15 * 15 }
 
-    /// Midnight Eastern of the service date plus `minute` minutes (wall-clock arithmetic via Calendar).
+    /// Wall-clock time in Eastern: service date at hour = minute/60, minute = minute%60.
+    /// Minutes >= 1440 roll into the next day via lenient components, so DST days match `candidates(for:)`.
     public static func date(for t: ServiceTime) -> Date {
         let parts = t.serviceDate.split(separator: "-").compactMap { Int($0) }
         precondition(parts.count == 3, "serviceDate must be yyyy-MM-dd")
         let cal = calendar
         var c = DateComponents()
         c.year = parts[0]; c.month = parts[1]; c.day = parts[2]
-        let midnight = cal.date(from: c)!
-        return cal.date(byAdding: .minute, value: t.minute, to: midnight)!
+        c.hour = t.minute / 60; c.minute = t.minute % 60
+        return cal.date(from: c)!
     }
 }

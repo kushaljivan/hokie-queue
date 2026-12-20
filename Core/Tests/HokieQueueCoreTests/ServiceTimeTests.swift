@@ -43,4 +43,12 @@ struct ServiceTimeTests {
         let d = Eastern.date(for: ServiceTime(weekday: 6, minute: 1500, serviceDate: "2027-01-22"))
         #expect(d == Self.et(2027, 1, 23, 1, 0))
     }
+
+    @Test func test_date_roundtrip_dst() {
+        for d in [Self.et(2027, 3, 14, 3, 30), Self.et(2027, 11, 7, 12, 0)] {
+            #expect(Eastern.date(for: Eastern.candidates(for: d)[0]) == d)
+        }
+        let d = Self.et(2027, 3, 15, 1, 0)
+        #expect(Eastern.date(for: Eastern.candidates(for: d)[1]) == d)
+    }
 }
