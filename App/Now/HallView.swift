@@ -25,7 +25,10 @@ struct HallView: View {
                     .padding(.horizontal, 16).padding(.top, 8)
                 }
             }
-            .contentMargins(.bottom, 24, for: .scrollContent)
+            .contentMargins(.bottom, Theme.tabBarClearance, for: .scrollContent)
+            #if DEBUG
+            .defaultScrollAnchor(ProcessInfo.processInfo.environment["HQ_SCROLL_BOTTOM"] == "1" ? .bottom : .top)
+            #endif
             .refreshable { await model.onForeground() }
         }
         .navigationTitle(hall.name)

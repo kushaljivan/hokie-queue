@@ -11,6 +11,9 @@ extension Color {
 }
 
 enum Theme {
+    /// Bottom scroll margin so the last card clears the floating tab bar.
+    static let tabBarClearance: CGFloat = 72
+
     static let maroon = Color(hex: 0x861F41)
     static let orange = Color(hex: 0xE5751F)
     static let cream = Color(hex: 0xFBF6EE)

@@ -1,6 +1,9 @@
 import SwiftUI
 import HokieQueueCore
 
+// HokieQueueCore.Category collides with another module's Category inside @State macros.
+typealias SpotCategory = HokieQueueCore.Category
+
 struct NowView: View {
     @Environment(AppModel.self) private var model
     @State private var chip: SpotCategory = .dining
@@ -92,7 +95,10 @@ struct NowView: View {
             }
             .padding(.horizontal, 16)
         }
-        .contentMargins(.bottom, 72, for: .scrollContent)
+        .contentMargins(.bottom, Theme.tabBarClearance, for: .scrollContent)
+        #if DEBUG
+        .defaultScrollAnchor(ProcessInfo.processInfo.environment["HQ_SCROLL_BOTTOM"] == "1" ? .bottom : .top)
+        #endif
         .refreshable { await model.onForeground() }
     }
 
@@ -171,4 +177,3 @@ extension AppModel {
     NowView().environment(AppModel.preview).preferredColorScheme(.dark)
 }
 #endif
-typealias SpotCategory = HokieQueueCore.Category

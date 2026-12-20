@@ -52,6 +52,14 @@ extension CardInfo {
 
     private static func hall(_ spot: Spot, engine: EstimateEngine, now: Date) -> CardInfo {
         let s = engine.hallSummary(spot.id, at: now)
+        if s.openCount == 0 {
+            let open = engine.venues(of: spot.id).filter { engine.isOpen($0.id, at: now) }.count
+            if open > 0 {   // venues are open but none has an estimate yet
+                return CardInfo(name: spot.name, subtitle: "\(open) open · No estimates yet",
+                                badge: .init(text: "No estimate yet", small: true),
+                                barPercent: nil, isClosed: false, isHall: true)
+            }
+        }
         guard s.openCount > 0, let lo = s.minMinutes, let hi = s.maxMinutes, let best = s.shortest else {
             return CardInfo(name: spot.name, subtitle: "Closed now", badge: .init(text: "Closed"),
                             barPercent: nil, isClosed: true, isHall: true)
@@ -154,3 +162,14 @@ struct OccupancyBar: View {
             }
     }
 }
+
+#if DEBUG
+#Preview("Hall open, no estimates") {
+    var snap = Snapshot.preview
+    snap.estimates.removeAll { $0.spotId == "turner" || $0.spotId == "t-grill" }
+    let engine = EstimateEngine(snapshot: snap)
+    let hall = snap.spots.first { $0.id == "turner" }!
+    return SpotCard(info: .make(hall, engine: engine, now: Snapshot.previewNow))
+        .padding().background(Theme.deepMaroon)
+}
+#endif
