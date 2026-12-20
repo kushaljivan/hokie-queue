@@ -38,3 +38,7 @@ No clause mentions automated access, scraping, robots, or crawling. Closest rele
 
 ## Verdict
 LIVE-UNCONFIRMED: the format is readable server-side and unauthenticated, and Terms do not explicitly forbid it, but values were 0% throughout, so liveness is unverified. Recommend building Task 7 with a graceful fallback (use `busyness` estimates when all values are 0 or the page fails to parse), and re-checking during open hours.
+
+## Freshness and zero readings
+- Freshness for the 20-minute staleness rule must come from our own fetch time, since `#last-update` is hidden/static in the HTML.
+- An all-0% reading may mean the facility is closed, so Task 7 must not treat all-zero as a broken feed by itself.
