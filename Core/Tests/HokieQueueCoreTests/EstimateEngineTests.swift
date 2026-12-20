@@ -8,7 +8,8 @@ func et(_ y: Int, _ mo: Int, _ d: Int, _ h: Int, _ mi: Int) -> Date {
     return Eastern.calendar.date(from: c)!
 }
 
-func fixture(estimates: [Estimate] = [], gameDays: Set<String> = [], gym: [GymReading] = []) -> Snapshot {
+func fixture(estimates: [Estimate] = [], gameDays: Set<String> = [], gym: [GymReading] = [],
+             gymHours: Bool = false) -> Snapshot {
     let spots = [
         Spot(id: "burger-37", name: "Burger 37", category: .dining, display: .minutes, parentId: "squires"),
         Spot(id: "d2", name: "D2", category: .dining, display: .busyness),
@@ -17,6 +18,7 @@ func fixture(estimates: [Estimate] = [], gameDays: Set<String> = [], gym: [GymRe
     ]
     var periods = (2...6).map { OpenPeriod(spotId: "burger-37", weekday: $0, opensMin: 600, closesMin: 1200) }
     periods += (2...6).map { OpenPeriod(spotId: "d2", weekday: $0, opensMin: 600, closesMin: 1200) }
+    if gymHours { periods += (1...7).map { OpenPeriod(spotId: "mccomas", weekday: $0, opensMin: 360, closesMin: 1380) } }
     periods.append(OpenPeriod(spotId: "sharkeys", weekday: 6, opensMin: 1260, closesMin: 1560))
     return Snapshot(spots: spots, periods: periods, estimates: estimates, gameDays: gameDays,
                     gym: gym, fetchedAt: et(2027, 3, 9, 12, 0))
@@ -93,4 +95,20 @@ func est(_ id: String, _ wd: Int, _ slot: Int, _ v: Int, _ t: DayType = .regular
     let e = EstimateEngine(snapshot: fixture(estimates: [est("burger-37", 3, 720, 14)]))
     #expect(e.curve(for: "burger-37", at: et(2027, 3, 9, 8, 0)).count == 1)
     #expect(e.bestUpcoming(for: "burger-37", at: et(2027, 3, 9, 8, 0))?.time.minute == 720)
+}
+
+@Test func test_gym_closed_outside_hours() {
+    let now = et(2027, 3, 9, 3, 0)
+    let r = GymReading(spotId: "mccomas", percent: 50, fetchedAt: now.addingTimeInterval(-60))
+    let e = EstimateEngine(snapshot: fixture(gym: [r], gymHours: true))
+    #expect(e.reading(for: "mccomas", at: now) == .closed)
+    guard case .occupancy = e.reading(for: "mccomas", at: et(2027, 3, 9, 12, 0)) else { Issue.record("not occupancy"); return }
+}
+
+@Test func test_gym_without_hours_uses_reading() {
+    let now = et(2027, 3, 9, 3, 0)
+    let r = GymReading(spotId: "mccomas", percent: 50, fetchedAt: now.addingTimeInterval(-60))
+    let e = EstimateEngine(snapshot: fixture(gym: [r]))
+    guard case .occupancy(let p, _, _) = e.reading(for: "mccomas", at: now) else { Issue.record("not occupancy"); return }
+    #expect(p == 50)
 }

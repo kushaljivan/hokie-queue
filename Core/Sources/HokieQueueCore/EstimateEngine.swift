@@ -62,6 +62,7 @@ public struct EstimateEngine: Sendable {
     public func reading(for spotId: String, at now: Date) -> WaitReading {
         guard let spot = spots[spotId] else { return .noEstimate }
         if spot.display == .occupancy {
+            if !(periods[spotId] ?? []).isEmpty, !isOpen(spotId, at: now) { return .closed }
             guard let r = latestGym[spotId] else { return .liveUnavailable }
             let stale = now.timeIntervalSince(r.fetchedAt) > Self.staleAfter
             return .occupancy(percent: r.percent, updatedAt: r.fetchedAt, isStale: stale)
