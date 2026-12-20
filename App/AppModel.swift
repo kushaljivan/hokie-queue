@@ -75,6 +75,9 @@ final class AppModel {
         now = clock
     }
 
+    /// Spot id of the last viewed spot, if any (used as the Later today default).
+    var lastViewedSpotId: String? { lastViewStore.current?.spotId }
+
     func tick() { now = clock }
 
     func markBackgrounded() { feedbackChecked = false }

@@ -40,12 +40,22 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var scenePhase
     private let timer = Timer.publish(every: 60, on: .main, in: .common).autoconnect()
+    @State private var tab: Int = {
+        #if DEBUG
+        switch ProcessInfo.processInfo.environment["HQ_TAB"] {
+        case "map": return 1
+        case "later": return 2
+        default: break
+        }
+        #endif
+        return 0
+    }()
 
     var body: some View {
-        TabView {
-            NowView().tabItem { Label("Now", systemImage: "clock") }
-            MapTab().tabItem { Label("Map", systemImage: "map") }
-            LaterTab().tabItem { Label("Later today", systemImage: "calendar") }
+        TabView(selection: $tab) {
+            NowView().tabItem { Label("Now", systemImage: "clock") }.tag(0)
+            MapTab().tabItem { Label("Map", systemImage: "map") }.tag(1)
+            LaterTodayView().tabItem { Label("Later today", systemImage: "calendar") }.tag(2)
         }
         .tint(Theme.orange)
         .onReceive(timer) { _ in if scenePhase == .active { model.tick() } }
@@ -77,15 +87,6 @@ struct MapTab: View {
         NavigationStack {
             ScreenBackground { Text("Map coming soon").foregroundStyle(Theme.cream) }
                 .navigationTitle("Map")
-        }
-    }
-}
-
-struct LaterTab: View {
-    var body: some View {
-        NavigationStack {
-            ScreenBackground { Text("Later today coming soon").foregroundStyle(Theme.cream) }
-                .navigationTitle("Later today")
         }
     }
 }
