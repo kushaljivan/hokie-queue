@@ -18,7 +18,10 @@ supabase db query --remote -f supabase/seed/seed.sql     # add --yes if prompted
 ```
 The import is idempotent: spots are upserted, `open_periods` and `estimates` are replaced with the CSV contents. It never touches `feedback` or `gym_readings`. Game days: add rows to `game_days` (a `date` column) in the dashboard Table Editor.
 
-Friendly alternative: Dashboard > Table Editor > pick the table > Insert > Import data from CSV (clear the table first if replacing).
+Friendly alternative: Dashboard > Table Editor > pick the table > Insert > Import data from CSV (for `open_periods`/`estimates` clear the table first if replacing; do not clear `spots`, since other tables reference it. Import over it to upsert instead).
 
 ## Reading feedback
 Dashboard > Table Editor > `feedback_summary` (last 30 days, counts of lower/right/higher per spot and slot), or the SQL editor. Raw answers are in `feedback`. Only the dashboard/service role can read these.
+
+## Adding new tables or functions
+Default privileges for `anon`/`authenticated` on new objects in `public` are revoked (migration 0002). Every new table, sequence, view or function needs explicit `grant`s (and RLS policies) or the app cannot reach it. Feedback inserts are column-limited: anon may set only spot_id, install_id, shown_value, weekday, slot_start, answer.
