@@ -22,7 +22,7 @@ public struct EstimateEngine: Sendable {
 
     private struct Key: Hashable { let spotId: String; let weekday: Int; let slot: Int; let dayType: DayType }
 
-    private let spots: [String: Spot]
+    let spots: [String: Spot]
     private let periods: [String: [OpenPeriod]]
     private let estimates: [Key: Int]
     private let gameDays: Set<String>
@@ -42,7 +42,7 @@ public struct EstimateEngine: Sendable {
         latestGym = gym
     }
 
-    private func openCandidate(_ spotId: String, _ candidates: [ServiceTime]) -> ServiceTime? {
+    func openCandidate(_ spotId: String, _ candidates: [ServiceTime]) -> ServiceTime? {
         let ps = periods[spotId] ?? []
         return candidates.first { t in
             ps.contains { $0.weekday == t.weekday && t.minute >= $0.opensMin && t.minute < $0.closesMin }
