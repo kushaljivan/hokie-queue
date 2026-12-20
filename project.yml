@@ -1,0 +1,46 @@
+name: HokieQueue
+options:
+  bundleIdPrefix: com.kushaljivan
+  deploymentTarget:
+    iOS: "18.0"
+packages:
+  Core:
+    path: Core
+targets:
+  HokieQueue:
+    type: application
+    platform: iOS
+    sources: [App]
+    configFiles:
+      Debug: Secrets.xcconfig
+      Release: Secrets.xcconfig
+    info:
+      path: App/Info.plist
+      properties:
+        SUPABASE_URL: $(SUPABASE_URL)
+        SUPABASE_ANON_KEY: $(SUPABASE_ANON_KEY)
+        UILaunchScreen: {}
+        CFBundleDisplayName: Hokie Queue
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UIUserInterfaceStyle: Dark
+    dependencies:
+      - package: Core
+        product: HokieQueueCore
+    settings:
+      base:
+        # TODO(Kushal): confirm/change the bundle id before App Store submission.
+        PRODUCT_BUNDLE_IDENTIFIER: com.kushaljivan.hokiequeue
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_STYLE: Automatic
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+schemes:
+  HokieQueue:
+    build:
+      targets:
+        HokieQueue: all
+    run:
+      config: Debug

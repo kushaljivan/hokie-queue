@@ -1,0 +1,88 @@
+import Foundation
+import Observation
+import HokieQueueCore
+
+@MainActor @Observable
+final class AppModel {
+    var snapshot: Snapshot?
+    var engine: EstimateEngine?
+    var isOffline = false
+    var isLoading = false
+    var now = Date()
+    var pendingFeedback: LastView?
+
+    private let api: QueueAPI?
+    private let cache: SnapshotCache
+    private let lastViewStore: LastViewStore
+    private let defaults: UserDefaults
+    private var feedbackChecked = false
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        cache = SnapshotCache(directory: caches.appendingPathComponent("HokieQueue", isDirectory: true))
+        lastViewStore = LastViewStore(defaults: defaults)
+        let info = Bundle.main.infoDictionary
+        if let urlString = info?["SUPABASE_URL"] as? String, let url = URL(string: urlString),
+           let key = info?["SUPABASE_ANON_KEY"] as? String, !key.isEmpty {
+            api = QueueAPI(config: SupabaseConfig(url: url, anonKey: key))
+        } else {
+            api = nil
+        }
+    }
+
+    var installId: UUID { InstallID.get(defaults) }
+
+    func onForeground() async {
+        now = Date()
+        if snapshot == nil, let cached = cache.load() { apply(cached) }
+        evaluateFeedbackOncePerForeground()
+        isLoading = true
+        defer { isLoading = false }
+        do {
+            #if DEBUG
+            if ProcessInfo.processInfo.environment["HQ_FORCE_OFFLINE"] == "1" { throw QueueAPIError.badResponse }
+            #endif
+            guard let api else { throw QueueAPIError.badResponse }
+            let fresh = try await api.fetchSnapshot(now: Date())
+            try? cache.save(fresh)
+            apply(fresh)
+            isOffline = false
+        } catch {
+            // Keep whatever we have (cached or nothing); the UI shows the offline label / empty state.
+            isOffline = true
+        }
+        now = Date()
+    }
+
+    func tick() { now = Date() }
+
+    func markBackgrounded() { feedbackChecked = false }
+
+    func recordView(of spot: Spot) {
+        guard let engine, let v = engine.lastView(for: spot.id, at: now) else { return }
+        lastViewStore.record(v)
+    }
+
+    func answerFeedback(_ a: FeedbackAnswer?) async {
+        guard let v = pendingFeedback else { return }
+        pendingFeedback = nil
+        lastViewStore.markResolved()
+        guard let a, let api else { return }
+        let sub = FeedbackSubmission(spotId: v.spotId, installId: installId, shownValue: v.shownValue,
+                                     weekday: v.weekday, slotStart: v.slotStart, answer: a)
+        try? await api.submit(sub)
+    }
+
+    private func apply(_ s: Snapshot) {
+        snapshot = s
+        engine = EstimateEngine(snapshot: s)
+    }
+
+    private func evaluateFeedbackOncePerForeground() {
+        guard !feedbackChecked else { return }
+        feedbackChecked = true
+        let v = lastViewStore.current
+        pendingFeedback = FeedbackPolicy.shouldPrompt(v, now: now) ? v : nil
+    }
+}

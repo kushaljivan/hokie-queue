@@ -5,3 +5,8 @@ Secrets.xcconfig
 DerivedData/
 .DS_Store
 supabase/.temp/
+
+*.xcuserstate
+xcuserdata/
+*.xcworkspace/xcuserdata/
+App/Info.plist
