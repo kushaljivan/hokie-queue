@@ -6,6 +6,7 @@ import HokieQueueCore
 struct HokieQueueApp: App {
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
+    @State private var wasBackgrounded = false
 
     init() {
         let bar = UITabBarAppearance()
@@ -23,9 +24,14 @@ struct HokieQueueApp: App {
                 .tint(Theme.orange)
                 .task { await model.onForeground() }
         }
-        .onChange(of: scenePhase) { old, phase in
-            if phase == .background { model.markBackgrounded() }
-            if phase == .active, old == .background { Task { await model.onForeground() } }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background {
+                wasBackgrounded = true
+                model.markBackgrounded()
+            } else if phase == .active, wasBackgrounded {
+                wasBackgrounded = false
+                Task { await model.onForeground() }
+            }
         }
     }
 }

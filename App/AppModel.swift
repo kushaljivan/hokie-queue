@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import os
 import HokieQueueCore
 
 @MainActor @Observable
@@ -34,6 +35,10 @@ final class AppModel {
     var installId: UUID { InstallID.get(defaults) }
 
     func onForeground() async {
+        guard !isLoading else { return }   // a load is already in flight
+        #if DEBUG
+        Logger(subsystem: "HokieQueue", category: "lifecycle").notice("onForeground ran")
+        #endif
         now = Date()
         if snapshot == nil, let cached = cache.load() { apply(cached) }
         evaluateFeedbackOncePerForeground()
