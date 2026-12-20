@@ -50,6 +50,9 @@ final class AppModel {
         #endif
         now = clock
         if snapshot == nil, let cached = cache.load() { apply(cached) }
+        #if DEBUG
+        seedDebugLastView()
+        #endif
         evaluateFeedbackOncePerForeground()
         isLoading = true
         defer { isLoading = false }
@@ -62,6 +65,9 @@ final class AppModel {
             try? cache.save(fresh)
             apply(fresh)
             isOffline = false
+            #if DEBUG
+            if pendingFeedback == nil, seedDebugLastView() { feedbackChecked = false; evaluateFeedbackOncePerForeground() }
+            #endif
         } catch {
             // Keep whatever we have (cached or nothing); the UI shows the offline label / empty state.
             isOffline = true
@@ -87,6 +93,17 @@ final class AppModel {
                                      weekday: v.weekday, slotStart: v.slotStart, answer: a)
         try? await api.submit(sub)
     }
+
+    #if DEBUG
+    /// HQ_SEED_LASTVIEW=<spot id>: record a view of that spot at the current (fake) time. Needs an engine.
+    @discardableResult
+    private func seedDebugLastView() -> Bool {
+        guard let id = ProcessInfo.processInfo.environment["HQ_SEED_LASTVIEW"], let engine,
+              let v = engine.lastView(for: id, at: now) else { return false }
+        lastViewStore.record(v)
+        return true
+    }
+    #endif
 
     private func apply(_ s: Snapshot) {
         snapshot = s

@@ -9,6 +9,7 @@ struct NowView: View {
     @State private var chip: SpotCategory = .dining
     @State private var path: [Spot] = []
     @State private var showAbout = false
+    @State private var feedbackCard: LastView?
 
     private static let timeFormatter: DateFormatter = {
         let f = DateFormatter()
@@ -86,6 +87,13 @@ struct NowView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header(snap, hasNightlife: hasNightlife, selected: selected)
+                if let fb = feedbackCard {
+                    FeedbackCard(
+                        feedback: fb,
+                        onAnswer: { a in Task { await model.answerFeedback(a) } },
+                        onFinished: { withAnimation(.easeInOut(duration: 0.3)) { feedbackCard = nil } })
+                        .transition(.opacity.combined(with: .move(edge: .top)))
+                }
                 switch selected {
                 case .dining:
                     section("Grab & go", top.filter { $0.category == .dining && ($0.isHall || $0.display == .minutes) }, engine)
@@ -103,6 +111,9 @@ struct NowView: View {
         .defaultScrollAnchor(ProcessInfo.processInfo.environment["HQ_SCROLL_BOTTOM"] == "1" ? .bottom : .top)
         #endif
         .refreshable { await model.onForeground() }
+        .onChange(of: model.pendingFeedback, initial: true) { _, new in
+            if let new, feedbackCard == nil { withAnimation { feedbackCard = new } }
+        }
     }
 
     private func header(_ snap: Snapshot, hasNightlife: Bool, selected: SpotCategory) -> some View {
