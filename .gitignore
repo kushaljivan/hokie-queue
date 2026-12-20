@@ -1,0 +1,7 @@
+.superpowers/
+Secrets.xcconfig
+*.xcodeproj/
+.build/
+DerivedData/
+.DS_Store
+supabase/.temp/
