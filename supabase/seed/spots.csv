@@ -1,0 +1,44 @@
+id,name,category,display,parent_id,is_hall,subtitle,latitude,longitude,sort_order,active
+turner-place,Turner Place,dining,minutes,,true,Lavery Hall,,,1,true
+turner-place-1872-fire-grill,1872 Fire Grill,dining,minutes,turner-place,false,,,,2,true
+turner-place-atomic-pizzeria,Atomic Pizzeria,dining,minutes,turner-place,false,,,,3,true
+turner-place-brueggers-bagels,Bruegger's Bagels,dining,minutes,turner-place,false,,,,4,true
+turner-place-dolci-e-caffe,Dolci e Caffe,dining,minutes,turner-place,false,,,,5,true
+turner-place-jamba,Jamba,dining,minutes,turner-place,false,,,,6,true
+turner-place-origami,Origami,dining,minutes,turner-place,false,,,,7,true
+turner-place-qdoba,Qdoba,dining,minutes,turner-place,false,,,,8,true
+turner-place-soup-garden,Soup Garden,dining,minutes,turner-place,false,,,,9,true
+squires,Squires Food Court,dining,minutes,,true,Squires Student Center,,,10,true
+squires-burger-37,Burger '37,dining,minutes,squires,false,,,,11,true
+squires-corner-24,Corner '24,dining,minutes,squires,false,,,,12,true
+west-end,West End,dining,minutes,,true,Cochrane Hall,,,13,true
+west-end-blend,Blend,dining,minutes,west-end,false,,,,14,true
+west-end-fighting-gobbler,Fighting Gobbler,dining,minutes,west-end,false,,,,15,true
+west-end-jps-chop-house,JP's Chop House,dining,minutes,west-end,false,,,,16,true
+west-end-leaf-ladle,Leaf & Ladle,dining,minutes,west-end,false,,,,17,true
+west-end-rosso,Rosso,dining,minutes,west-end,false,,,,18,true
+west-end-seven70,Seven70,dining,minutes,west-end,false,,,,19,true
+perry-place,Perry Place,dining,minutes,,true,Hitt Hall,,,20,true
+perry-place-amp-coffee-bar,AMP Coffee Bar,dining,minutes,perry-place,false,,,,21,true
+perry-place-addisons-provisions,Addison's Provisions,dining,minutes,perry-place,false,,,,22,true
+perry-place-chick-fil-a,Chick-fil-A,dining,minutes,perry-place,false,,,,23,true
+perry-place-fresh-feta,Fresh & Feta,dining,minutes,perry-place,false,,,,24,true
+perry-place-rambutan,Rambutan,dining,minutes,perry-place,false,,,,25,true
+perry-place-smoke,Smoke,dining,minutes,perry-place,false,,,,26,true
+perry-place-solarex-diner,Solarex Diner,dining,minutes,perry-place,false,,,,27,true
+perry-place-trax-deli,Trax Deli,dining,minutes,perry-place,false,,,,28,true
+perry-place-veloce,Veloce,dining,minutes,perry-place,false,,,,29,true
+hokie-grill,Hokie Grill & Co.,dining,minutes,,true,Owens Hall,,,30,true
+hokie-grill-chick-fil-a,Chick-fil-A,dining,minutes,hokie-grill,false,,,,31,true
+hokie-grill-choolaah,Choolaah,dining,minutes,hokie-grill,false,,,,32,true
+hokie-grill-dunkin,Dunkin',dining,minutes,hokie-grill,false,,,,33,true
+hokie-grill-pizza-hut,Pizza Hut,dining,minutes,hokie-grill,false,,,,34,true
+dietrick-first-floor,Dietrick 1st Floor,dining,minutes,,true,Dietrick Hall,,,35,true
+dietrick-first-floor-deets-place,Deet's Place,dining,minutes,dietrick-first-floor,false,,,,36,true
+dietrick-first-floor-dx,DX,dining,minutes,dietrick-first-floor,false,,,,37,true
+d2,D2,dining,busyness,,false,Dietrick Hall,,,38,true
+owens,Owens Food Court,dining,busyness,,false,Owens Hall,,,39,true
+war-memorial,War Memorial Hall,gym,occupancy,,false,,,,40,true
+mccomas,McComas Hall,gym,occupancy,,false,,,,41,true
+esports,Esports,gym,occupancy,,false,,,,42,true
+bouldering,Bouldering Wall,gym,occupancy,,false,,,,43,true
