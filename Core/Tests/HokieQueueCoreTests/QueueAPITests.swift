@@ -53,6 +53,10 @@ private let smallHandler: @Sendable (URLRequest) -> (Int, Data) = { req in
 }
 
 @Suite(.serialized) struct QueueAPITests {
+    @Test func test_default_session_times_out_after_15s() {
+        #expect(QueueAPI.defaultSession.configuration.timeoutIntervalForRequest == 15)
+    }
+
     @Test func test_fetch_builds_snapshot_from_five_tables() async throws {
         Stub.set(smallHandler)
         let now = Date(timeIntervalSince1970: 1_800_000_000)

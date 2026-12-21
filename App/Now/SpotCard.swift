@@ -101,7 +101,7 @@ struct SpotCard: View {
                         .foregroundStyle(Theme.cardSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let p = info.barPercent, !info.isClosed { OccupancyBar(percent: p, level: info.badge.level) .padding(.top, 5) }
+                if let p = info.barPercent, !info.isClosed { OccupancyBar(percent: p, level: info.badge.dimmed ? nil : info.badge.level) .padding(.top, 5) }
             }
             Spacer(minLength: 8)
             WaitBadge(badge: info.badge)

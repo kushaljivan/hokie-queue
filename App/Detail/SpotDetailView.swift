@@ -88,7 +88,7 @@ struct SpotDetailView: View {
         let busy = spot.display == .busyness
         let first = curve.first!.date, last = curve.last!.date.addingTimeInterval(900)
         return VStack(alignment: .leading, spacing: 8) {
-            Text(isOpen ? "Today's wait curve" : "Today")
+            Text(isOpen ? (busy ? "Today's busyness" : "Today's wait curve") : "Today")
                 .font(.system(size: 13, weight: .bold)).foregroundStyle(Theme.cream.opacity(0.8))
             Chart(curve, id: \.time) { p in
                 RectangleMark(xStart: .value("Start", p.date), xEnd: .value("End", p.date.addingTimeInterval(780)),

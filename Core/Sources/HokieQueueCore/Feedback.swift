@@ -11,12 +11,32 @@ public struct LastView: Codable, Equatable, Sendable {
     public var slotStart: Int
     public var viewedAt: Date
     public var resolved: Bool
+    /// The card was shown for this view (answered or not), so it is never shown again.
+    public var prompted: Bool
 
     public init(spotId: String, spotName: String, display: DisplayMode, shownValue: Int,
-                weekday: Int, slotStart: Int, viewedAt: Date, resolved: Bool = false) {
+                weekday: Int, slotStart: Int, viewedAt: Date, resolved: Bool = false, prompted: Bool = false) {
         self.spotId = spotId; self.spotName = spotName; self.display = display
         self.shownValue = shownValue; self.weekday = weekday; self.slotStart = slotStart
-        self.viewedAt = viewedAt; self.resolved = resolved
+        self.viewedAt = viewedAt; self.resolved = resolved; self.prompted = prompted
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case spotId, spotName, display, shownValue, weekday, slotStart, viewedAt, resolved, prompted
+    }
+
+    /// Values stored before `prompted` existed decode with `prompted = false`.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        spotId = try c.decode(String.self, forKey: .spotId)
+        spotName = try c.decode(String.self, forKey: .spotName)
+        display = try c.decode(DisplayMode.self, forKey: .display)
+        shownValue = try c.decode(Int.self, forKey: .shownValue)
+        weekday = try c.decode(Int.self, forKey: .weekday)
+        slotStart = try c.decode(Int.self, forKey: .slotStart)
+        viewedAt = try c.decode(Date.self, forKey: .viewedAt)
+        resolved = try c.decode(Bool.self, forKey: .resolved)
+        prompted = try c.decodeIfPresent(Bool.self, forKey: .prompted) ?? false
     }
 }
 
@@ -36,12 +56,21 @@ extension EstimateEngine {
 }
 
 public enum FeedbackPolicy {
+    /// Ask only after the visit could have happened (15 min) and while it is still fresh (12 h).
+    public static let minimumAge: TimeInterval = 15 * 60
     static let window: TimeInterval = 12 * 3600
 
     public static func shouldPrompt(_ v: LastView?, now: Date) -> Bool {
-        guard let v, !v.resolved, v.display != .occupancy else { return false }
+        guard let v, !v.resolved, !v.prompted, v.display != .occupancy else { return false }
         let age = now.timeIntervalSince(v.viewedAt)
-        return age >= 0 && age <= window
+        return age >= minimumAge && age <= window
+    }
+
+    /// Card copy. `hallName` is the parent hall's name for venues inside a dining hall.
+    public static func question(for v: LastView, hallName: String?) -> String {
+        if v.display == .busyness { return "Was \(v.spotName) as busy as we said?" }
+        let venue = hallName.map { "\(v.spotName) (\($0))" } ?? v.spotName
+        return "Was the wait at \(venue) about right?"
     }
 
     public static func buttonTitles(for d: DisplayMode) -> [(FeedbackAnswer, String)] {
@@ -65,6 +94,12 @@ public final class LastViewStore {
     public var current: LastView? {
         guard let data = defaults.data(forKey: Self.key) else { return nil }
         return try? JSONDecoder().decode(LastView.self, from: data)
+    }
+
+    public func markPrompted() {
+        guard var v = current else { return }
+        v.prompted = true
+        record(v)
     }
 
     public func markResolved() {

@@ -5,16 +5,14 @@ import HokieQueueCore
 /// says "Thanks!" for 1.5 s and calls `onFinished` so the parent can animate it away.
 struct FeedbackCard: View {
     let feedback: LastView
+    /// Parent dining hall of the venue, if any ("Burger '37 (Squires Food Court)").
+    let hallName: String?
     let onAnswer: (FeedbackAnswer?) -> Void
     let onFinished: () -> Void
 
     @State private var thanked = false
 
-    private var question: String {
-        feedback.display == .busyness
-            ? "Was \(feedback.spotName) as busy as we said?"
-            : "Was \(feedback.spotName)'s wait about right?"
-    }
+    private var question: String { FeedbackPolicy.question(for: feedback, hallName: hallName) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {

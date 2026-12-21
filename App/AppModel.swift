@@ -54,8 +54,20 @@ final class AppModel {
         seedDebugLastView()
         #endif
         evaluateFeedbackOncePerForeground()
+        let ok = await fetch()
+        #if DEBUG
+        if ok, pendingFeedback == nil, seedDebugLastView() { feedbackChecked = false; evaluateFeedbackOncePerForeground() }
+        #else
+        _ = ok
+        #endif
+    }
+
+    /// Loads a fresh snapshot (falls back to whatever is shown). Never touches the feedback prompt.
+    @discardableResult
+    private func fetch() async -> Bool {
+        guard !isLoading else { return false }
         isLoading = true
-        defer { isLoading = false }
+        defer { isLoading = false; now = clock }
         do {
             #if DEBUG
             if ProcessInfo.processInfo.environment["HQ_FORCE_OFFLINE"] == "1" { throw QueueAPIError.badResponse }
@@ -65,22 +77,44 @@ final class AppModel {
             try? cache.save(fresh)
             apply(fresh)
             isOffline = false
-            #if DEBUG
-            if pendingFeedback == nil, seedDebugLastView() { feedbackChecked = false; evaluateFeedbackOncePerForeground() }
-            #endif
+            return true
         } catch {
             // Keep whatever we have (cached or nothing); the UI shows the offline label / empty state.
             isOffline = true
+            return false
         }
-        now = clock
     }
 
     /// Spot id of the last viewed spot, if any (used as the Later today default).
     var lastViewedSpotId: String? { lastViewStore.current?.spotId }
 
-    func tick() { now = clock }
+    /// Snapshots older than this are refetched while the app stays open.
+    private static let refreshAfter: TimeInterval = 5 * 60
 
-    func markBackgrounded() { feedbackChecked = false }
+    func tick() {
+        now = clock
+        // fetchedAt is real wall-clock time (not HQ_FAKE_NOW), so compare with Date().
+        if !isLoading, let s = snapshot, Date().timeIntervalSince(s.fetchedAt) > Self.refreshAfter {
+            Task { await fetch() }
+        }
+    }
+
+    func markBackgrounded() {
+        feedbackChecked = false
+        pendingFeedback = nil   // an ignored card is not shown again (it was marked prompted)
+    }
+
+    /// The card for `v` is on screen: never show it again, even if it is ignored.
+    func markFeedbackShown(_ v: LastView) {
+        guard let c = lastViewStore.current, c.spotId == v.spotId, c.viewedAt == v.viewedAt else { return }
+        lastViewStore.markPrompted()
+    }
+
+    /// Parent hall name for a dining venue (for the feedback question), else nil.
+    func hallName(forSpot id: String) -> String? {
+        guard let spots = snapshot?.spots, let parent = spots.first(where: { $0.id == id })?.parentId else { return nil }
+        return spots.first { $0.id == parent }?.name
+    }
 
     func recordView(of spot: Spot) {
         guard let engine, let v = engine.lastView(for: spot.id, at: now) else { return }
@@ -90,7 +124,7 @@ final class AppModel {
     func answerFeedback(_ a: FeedbackAnswer?) async {
         guard let v = pendingFeedback else { return }
         pendingFeedback = nil
-        lastViewStore.markResolved()
+        if let c = lastViewStore.current, c.spotId == v.spotId, c.viewedAt == v.viewedAt { lastViewStore.markResolved() }
         guard let a, let api else { return }
         let sub = FeedbackSubmission(spotId: v.spotId, installId: installId, shownValue: v.shownValue,
                                      weekday: v.weekday, slotStart: v.slotStart, answer: a)
@@ -98,11 +132,12 @@ final class AppModel {
     }
 
     #if DEBUG
-    /// HQ_SEED_LASTVIEW=<spot id>: record a view of that spot at the current (fake) time. Needs an engine.
+    /// HQ_SEED_LASTVIEW=<spot id>: record a view of that spot 20 min before the current (fake) time,
+    /// so it is past FeedbackPolicy.minimumAge. Needs an engine.
     @discardableResult
     private func seedDebugLastView() -> Bool {
         guard let id = ProcessInfo.processInfo.environment["HQ_SEED_LASTVIEW"], let engine,
-              let v = engine.lastView(for: id, at: now) else { return false }
+              let v = engine.lastView(for: id, at: now.addingTimeInterval(-20 * 60)) else { return false }
         lastViewStore.record(v)
         return true
     }

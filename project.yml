@@ -10,7 +10,11 @@ targets:
   HokieQueue:
     type: application
     platform: iOS
-    sources: [App]
+    sources:
+      - path: App
+        excludes: [PrivacyInfo.xcprivacy]
+      - path: App/PrivacyInfo.xcprivacy
+        buildPhase: resources
     configFiles:
       Debug: Secrets.xcconfig
       Release: Secrets.xcconfig
@@ -25,6 +29,7 @@ targets:
         CFBundleDisplayName: Hokie Queue
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
     dependencies:
       - package: Core
         product: HokieQueueCore

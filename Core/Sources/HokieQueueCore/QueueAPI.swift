@@ -16,7 +16,14 @@ public final class QueueAPI: Sendable {
     private let session: URLSession
     static let pageSize = 1000
 
-    public init(config: SupabaseConfig, session: URLSession = .shared) {
+    /// Default session: requests give up after 15 s so a dead network falls back to the cache quickly.
+    public static let defaultSession: URLSession = {
+        let cfg = URLSessionConfiguration.default
+        cfg.timeoutIntervalForRequest = 15
+        return URLSession(configuration: cfg)
+    }()
+
+    public init(config: SupabaseConfig, session: URLSession = QueueAPI.defaultSession) {
         self.config = config
         self.session = session
     }

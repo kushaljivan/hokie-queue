@@ -16,10 +16,60 @@ private func view(at viewed: Date, display: DisplayMode = .minutes, resolved: Bo
     let now = et(2027, 3, 9, 20, 0)
     #expect(FeedbackPolicy.shouldPrompt(view(at: now.addingTimeInterval(-(11 * 3600 + 59 * 60))), now: now))
     #expect(!FeedbackPolicy.shouldPrompt(view(at: now.addingTimeInterval(-(12 * 3600 + 60))), now: now))
-    #expect(!FeedbackPolicy.shouldPrompt(view(at: now.addingTimeInterval(-60), resolved: true), now: now))
-    #expect(!FeedbackPolicy.shouldPrompt(view(at: now.addingTimeInterval(-60), display: .occupancy), now: now))
+    #expect(!FeedbackPolicy.shouldPrompt(view(at: now.addingTimeInterval(-3600), resolved: true), now: now))
+    #expect(!FeedbackPolicy.shouldPrompt(view(at: now.addingTimeInterval(-3600), display: .occupancy), now: now))
     #expect(!FeedbackPolicy.shouldPrompt(view(at: now.addingTimeInterval(60)), now: now))
     #expect(!FeedbackPolicy.shouldPrompt(nil, now: now))
+}
+
+@Test func test_prompt_requires_min_age_15min() {
+    let now = et(2027, 3, 9, 20, 0)
+    #expect(FeedbackPolicy.minimumAge == 15 * 60)
+    #expect(!FeedbackPolicy.shouldPrompt(view(at: now.addingTimeInterval(-5 * 60)), now: now))
+    #expect(!FeedbackPolicy.shouldPrompt(view(at: now.addingTimeInterval(-(14 * 60 + 59))), now: now))
+    #expect(FeedbackPolicy.shouldPrompt(view(at: now.addingTimeInterval(-15 * 60)), now: now))
+    #expect(FeedbackPolicy.shouldPrompt(view(at: now.addingTimeInterval(-(11 * 3600 + 59 * 60))), now: now))
+    #expect(!FeedbackPolicy.shouldPrompt(view(at: now.addingTimeInterval(-(12 * 3600 + 60))), now: now))
+}
+
+@Test func test_prompt_already_prompted_is_false() {
+    let now = et(2027, 3, 9, 20, 0)
+    var v = view(at: now.addingTimeInterval(-3600))
+    #expect(FeedbackPolicy.shouldPrompt(v, now: now))
+    v.prompted = true
+    #expect(!FeedbackPolicy.shouldPrompt(v, now: now))
+}
+
+@Test func test_mark_prompted_persists_and_new_view_resets() {
+    let (d, name) = freshDefaults(); defer { d.removePersistentDomain(forName: name) }
+    let store = LastViewStore(defaults: d)
+    let now = et(2027, 3, 9, 12, 0)
+    store.record(view(at: now))
+    #expect(store.current?.prompted == false)
+    store.markPrompted()
+    #expect(LastViewStore(defaults: d).current?.prompted == true)
+    #expect(store.current?.resolved == false)
+    store.record(view(at: now, spot: "d2"))
+    #expect(store.current?.prompted == false)
+}
+
+@Test func test_legacy_lastview_without_prompted_decodes() throws {
+    let legacy = #"{"spotId":"burger-37","spotName":"Burger 37","display":"minutes","shownValue":14,"weekday":3,"slotStart":720,"viewedAt":0,"resolved":false}"#
+    let v = try JSONDecoder().decode(LastView.self, from: Data(legacy.utf8))
+    #expect(v.spotId == "burger-37")
+    #expect(v.prompted == false)
+    #expect(v.resolved == false)
+}
+
+@Test func test_feedback_question_copy() {
+    let now = et(2027, 3, 9, 12, 0)
+    let venue = view(at: now)
+    #expect(FeedbackPolicy.question(for: venue, hallName: "Squires Food Court")
+            == "Was the wait at Burger 37 (Squires Food Court) about right?")
+    #expect(FeedbackPolicy.question(for: venue, hallName: nil) == "Was the wait at Burger 37 about right?")
+    let busy = LastView(spotId: "d2", spotName: "D2", display: .busyness, shownValue: 1,
+                        weekday: 3, slotStart: 720, viewedAt: now)
+    #expect(FeedbackPolicy.question(for: busy, hallName: "Dietrick") == "Was D2 as busy as we said?")
 }
 
 @Test func test_record_new_view_replaces_and_unresolves() {

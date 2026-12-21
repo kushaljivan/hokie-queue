@@ -15,6 +15,8 @@ struct MapTabView: View {
         let coordinate: CLLocationCoordinate2D
         let level: WaitLevel?
         let waitText: String?
+        var stale = false            // old gym reading: neutral colors, dimmed, never shown as live
+        var accessibilityValue: String?
         var id: String { spot.id }
     }
 
@@ -26,12 +28,26 @@ struct MapTabView: View {
         #endif
         return spots.compactMap { spot in
             guard let lat = spot.latitude, let lon = spot.longitude else { return nil }
+            let coord = CLLocationCoordinate2D(latitude: lat, longitude: lon)
             let reading: WaitReading
             if spot.isHall {
-                if let m = engine.hallSummary(spot.id, at: model.now).maxMinutes { reading = .minutes(m) }
-                else { reading = engine.isOpen(spot.id, at: model.now) ? .noEstimate : .closed }
+                // Longest open venue, worded "up to" so it doesn't contradict the Now card's shortest-venue badge.
+                if let m = engine.hallSummary(spot.id, at: model.now).maxMinutes {
+                    let r = WaitReading.minutes(m)
+                    let text = m == 0 ? "No line" : "up to ~\(m)"
+                    return Pin(spot: spot, coordinate: coord, level: WaitLevel.of(r, category: spot.category),
+                               waitText: text, accessibilityValue: m == 0 ? "No line" : "up to about \(m) minutes")
+                }
+                reading = engine.isOpen(spot.id, at: model.now) ? .noEstimate : .closed
             } else {
                 reading = engine.reading(for: spot.id, at: model.now)
+            }
+            if case .occupancy(let p, let at, true) = reading {
+                let mins = max(0, Int(model.now.timeIntervalSince(at) / 60))
+                let ago = mins < 60 ? "\(mins) min ago"
+                    : RelativeDateTimeFormatter().localizedString(for: at, relativeTo: model.now)
+                return Pin(spot: spot, coordinate: coord, level: nil, waitText: "~\(p)%?", stale: true,
+                           accessibilityValue: "\(p) percent, updated \(ago), may be out of date")
             }
             let level = WaitLevel.of(reading, category: spot.category)
             var text: String?
@@ -41,8 +57,7 @@ struct MapTabView: View {
                 default: text = reading.primaryText
                 }
             }
-            return Pin(spot: spot, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon),
-                       level: level, waitText: text)
+            return Pin(spot: spot, coordinate: coord, level: level, waitText: text)
         }
     }
 
@@ -97,9 +112,10 @@ struct MapTabView: View {
                 Image(systemName: "triangle.fill").font(.system(size: 8)).rotationEffect(.degrees(180))
                     .foregroundStyle(c.fg)
             }
+            .opacity(pin.stale ? 0.6 : 1)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(pin.spot.name), \(pin.waitText ?? "no estimate")")
+        .accessibilityLabel("\(pin.spot.name), \(pin.accessibilityValue ?? pin.waitText ?? "no estimate")")
     }
 
     #if DEBUG

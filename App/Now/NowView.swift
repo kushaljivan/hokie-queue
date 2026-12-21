@@ -6,6 +6,7 @@ typealias SpotCategory = HokieQueueCore.Category
 
 struct NowView: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @State private var chip: SpotCategory = .dining
     @State private var path: [Spot] = []
     @State private var showAbout = false
@@ -90,6 +91,7 @@ struct NowView: View {
                 if let fb = feedbackCard {
                     FeedbackCard(
                         feedback: fb,
+                        hallName: model.hallName(forSpot: fb.spotId),
                         onAnswer: { a in Task { await model.answerFeedback(a) } },
                         onFinished: { withAnimation(.easeInOut(duration: 0.3)) { feedbackCard = nil } })
                         .transition(.opacity.combined(with: .move(edge: .top)))
@@ -112,7 +114,14 @@ struct NowView: View {
         #endif
         .refreshable { await model.onForeground() }
         .onChange(of: model.pendingFeedback, initial: true) { _, new in
-            if let new, feedbackCard == nil { withAnimation { feedbackCard = new } }
+            if let new, feedbackCard == nil {
+                withAnimation { feedbackCard = new }
+                model.markFeedbackShown(new)
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // An ignored card goes away when the app leaves; it was marked prompted, so it won't return.
+            if phase == .background { feedbackCard = nil }
         }
     }
 
