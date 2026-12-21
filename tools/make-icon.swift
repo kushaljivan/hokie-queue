@@ -17,24 +17,22 @@ func context(_ s: Int, opaque: Bool) -> CGContext {
     CGContext(data: nil, width: s, height: s, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
               bitmapInfo: (opaque ? CGImageAlphaInfo.noneSkipLast : CGImageAlphaInfo.premultipliedLast).rawValue)!
 }
-/// Draws "HQ" monogram + three queue bars, centered in a square of size s.
-func drawMark(_ ctx: CGContext, _ s: CGFloat) {
-    let orange = rgb(0xE5751F)
-    let font = NSFont.systemFont(ofSize: s * 0.46, weight: .black)
-    let para = NSMutableParagraphStyle(); para.alignment = .center
-    let str = NSAttributedString(string: "HQ", attributes: [.font: font, .foregroundColor: NSColor(cgColor: orange)!, .kern: -s * 0.012, .paragraphStyle: para])
-    let g = NSGraphicsContext(cgContext: ctx, flipped: false)
-    NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = g
-    str.draw(in: CGRect(x: 0, y: s * 0.36, width: s, height: s * 0.5))
-    NSGraphicsContext.restoreGraphicsState()
-    // queue bars, decreasing width
-    let widths: [CGFloat] = [0.46, 0.34, 0.22]
-    let h = s * 0.045, gap = s * 0.035
-    for (i, w) in widths.enumerated() {
-        let r = CGRect(x: (s - w * s) / 2, y: s * 0.30 - CGFloat(i) * (h + gap), width: w * s, height: h)
-        ctx.setFillColor(rgb(0xE5751F, 1 - CGFloat(i) * 0.25))
-        ctx.addPath(CGPath(roundedRect: r, cornerWidth: h / 2, cornerHeight: h / 2, transform: nil)); ctx.fillPath()
+/// "Rush hour" mark: four rounded orange bars like the in-app wait chart, peaking at "now"
+/// (cream dot above the tallest bar). Drawn in a 100-unit box scaled to `s`, inset by `inset`.
+func drawMark(_ ctx: CGContext, _ s: CGFloat, inset: CGFloat = 0) {
+    let k = (s - 2 * inset) / 100
+    func R(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat) -> CGRect {
+        CGRect(x: inset + (x + 2.5) * k, y: inset + y * k, width: w * k, height: h * k)
     }
+    let bars: [(CGFloat, CGFloat)] = [(20, 22), (35, 40), (50, 54), (65, 34)]
+    ctx.setFillColor(rgb(0xE5751F))
+    for (x, h) in bars {
+        let r = R(x, 20, 10, h)
+        ctx.addPath(CGPath(roundedRect: r, cornerWidth: r.width / 2, cornerHeight: r.width / 2, transform: nil))
+    }
+    ctx.fillPath()
+    ctx.setFillColor(rgb(0xFBF6EE))
+    ctx.fillEllipse(in: R(50, 79, 10, 10))
 }
 let a = CommandLine.arguments
 let S = 1024
@@ -44,5 +42,5 @@ c.drawLinearGradient(grad, start: CGPoint(x: 0, y: CGFloat(S)), end: CGPoint(x: 
 drawMark(c, CGFloat(S))
 save(c, a[1])
 let l = context(384, opaque: false)
-drawMark(l, 384)
+drawMark(l, 384, inset: 96)
 save(l, a[2])
