@@ -16,6 +16,8 @@ struct WaitsRow: Identifiable {
     var isClosed: Bool
     /// Long words ("Moderate", "Closed", "—") instead of a number.
     var isWord: Bool
+    /// The wait comes from students' recent timings (tiny green dot).
+    var isLive = false
 
     /// Inline / accessibility form: "Burger '37 ~8 min", "D2 Moderate", "Turner Place Closed".
     var summary: String { "\(name) \(text)\(unit.map { " \($0)" } ?? "")" }
@@ -38,7 +40,8 @@ enum WaitsTimeline {
         let info = CardInfo.make(spot, engine: engine, now: date)
         let hall = spot.parentId.flatMap { pid in snapshot.spots.first { $0.id == pid }?.name }
         var row = WaitsRow(id: spot.id, name: spot.name, hallName: hall, text: info.badge.text, unit: info.badge.unit,
-                           level: info.badge.level, isClosed: info.isClosed, isWord: info.badge.pill || info.badge.level == nil)
+                           level: info.badge.level, isClosed: info.isClosed, isWord: info.badge.pill || info.badge.level == nil,
+                           isLive: info.live != nil)
         switch engine.reading(for: spot.id, at: date) {
         case .noEstimate, .liveUnavailable, .occupancy(_, _, true):
             // No estimate, or a gym reading too old to trust.
@@ -219,10 +222,16 @@ struct WaitsWidgetView: View {
     private func listRow(_ r: WaitsRow, large: Bool) -> some View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 0) {
-                Text(r.name)
-                    .font(.system(size: large ? 15 : 14, weight: .semibold))
-                    .foregroundStyle(Theme.cream)
-                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(r.name)
+                        .font(.system(size: large ? 15 : 14, weight: .semibold))
+                        .foregroundStyle(Theme.cream)
+                        .lineLimit(1)
+                    if r.isLive {
+                        Circle().fill(Theme.colors(for: .short).bg).frame(width: 5, height: 5)
+                            .accessibilityLabel("Timed by students")
+                    }
+                }
                 if large, let hall = r.hallName {
                     Text(hall).font(.system(size: 11)).foregroundStyle(Theme.cream.opacity(0.6)).lineLimit(1)
                 }

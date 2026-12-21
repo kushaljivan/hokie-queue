@@ -19,12 +19,18 @@ struct CardInfo {
     var isHall: Bool
     /// "3 min walk" when location is known (Now tab only).
     var walk: String? = nil
+    /// "Timed 6 min ago" when the wait comes from students' recent timings.
+    var live: String? = nil
 }
+
+/// Short-wait green, used for the subtle "live" dot.
+let liveGreen = Color(hex: 0x3F7A45)
 
 extension CardInfo {
     static func make(_ spot: Spot, engine: EstimateEngine, now: Date) -> CardInfo {
         if spot.isHall { return hall(spot, engine: engine, now: now) }
-        let r = engine.reading(for: spot.id, at: now)
+        let d = engine.displayReading(for: spot.id, at: now)
+        let r = d.reading
         let level = WaitLevel.of(r, category: spot.category)
         switch r {
         case .closed:
@@ -46,10 +52,17 @@ extension CardInfo {
                             badge: .init(text: r.primaryText, level: level, pill: true),
                             barPercent: nil, isClosed: false, isHall: false)
         case .minutes:
-            return CardInfo(name: spot.name, subtitle: spot.subtitle,
-                            badge: .init(text: r.primaryText, unit: r.unitText, level: level),
-                            barPercent: nil, isClosed: false, isHall: false)
+            var info = CardInfo(name: spot.name, subtitle: spot.subtitle,
+                                badge: .init(text: r.primaryText, unit: r.unitText, level: level),
+                                barPercent: nil, isClosed: false, isHall: false)
+            if case .live(let ago) = d.source { info.live = liveText(minutesAgo: ago) }
+            return info
         }
+    }
+
+    /// "Timed 6 min ago" / "Timed just now".
+    static func liveText(minutesAgo: Int) -> String {
+        minutesAgo < 1 ? "Timed just now" : "Timed \(minutesAgo) min ago"
     }
 
     private static func hall(_ spot: Spot, engine: EstimateEngine, now: Date) -> CardInfo {
@@ -74,10 +87,13 @@ extension CardInfo {
             sub += "\(lo)–\(hi) min"
         }
         if s.openCount > 1 { sub += " · \(best.name) shortest" }
-        return CardInfo(name: spot.name, subtitle: sub,
-                        badge: .init(text: r.primaryText, unit: r.unitText,
-                                     level: WaitLevel.of(r, category: spot.category)),
-                        barPercent: nil, isClosed: false, isHall: true)
+        var info = CardInfo(name: spot.name, subtitle: sub,
+                            badge: .init(text: r.primaryText, unit: r.unitText,
+                                         level: WaitLevel.of(r, category: spot.category)),
+                            barPercent: nil, isClosed: false, isHall: true)
+        // The badge (shortest wait) came from students' timings.
+        if case .live(let ago) = engine.displayReading(for: best.id, at: now).source { info.live = liveText(minutesAgo: ago) }
+        return info
     }
 
     private static func updatedText(_ at: Date, now: Date) -> String {
@@ -103,6 +119,9 @@ struct SpotCard: View {
                         .foregroundStyle(Theme.cardSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let live = info.live {
+                    LiveLabel(text: live).padding(.top, 1)
+                }
                 if let w = info.walk {
                     Label(w, systemImage: "figure.walk")
                         .font(.system(size: 11.5, weight: .semibold))
@@ -124,6 +143,21 @@ struct SpotCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.cream))
         .opacity(info.isClosed ? 0.5 : 1)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Small green dot + "Timed 6 min ago": the wait comes from students' own recent timings.
+struct LiveLabel: View {
+    let text: String
+    var size: CGFloat = 11.5
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle().fill(liveGreen).frame(width: size * 0.5, height: size * 0.5)
+            Text(text).font(.system(size: size, weight: .semibold))
+        }
+        .foregroundStyle(liveGreen)
         .accessibilityElement(children: .combine)
     }
 }

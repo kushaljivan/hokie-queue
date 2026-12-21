@@ -23,7 +23,8 @@ struct SpotDetailView: View {
 
     private func content(_ engine: EstimateEngine, _ snap: Snapshot) -> some View {
         let now = model.now
-        let reading = engine.reading(for: spot.id, at: now)
+        let display = engine.displayReading(for: spot.id, at: now)
+        let reading = display.reading
         let level = WaitLevel.of(reading, category: spot.category)
         let isOpen = engine.isOpen(spot.id, at: now)
         let day = Self.serviceDay(spot.id, periods: snap.periods, now: now)
@@ -33,7 +34,7 @@ struct SpotDetailView: View {
         let quiet = isOpen ? quietestNext(engine, now: now, reading: reading, day: day, periods: snap.periods) : nil
         return VStack(alignment: .leading, spacing: 14) {
             header(hall: hall)
-            readingCard(reading, level: level, isOpen: isOpen)
+            readingCard(reading, level: level, isOpen: isOpen, source: display.source)
             LineTimerSection(spot: spot)
             if !curve.isEmpty {
                 chartCard(curve, now: now, isOpen: isOpen, day: day)
@@ -61,7 +62,7 @@ struct SpotDetailView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func readingCard(_ r: WaitReading, level: WaitLevel?, isOpen: Bool) -> some View {
+    private func readingCard(_ r: WaitReading, level: WaitLevel?, isOpen: Bool, source: ReadingSource) -> some View {
         let c = Theme.colors(for: level)
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
@@ -76,6 +77,8 @@ struct SpotDetailView: View {
                     .font(.system(size: 13)).foregroundStyle(Theme.cardSecondary)
             } else if !isOpen {
                 Text("Closed now").font(.system(size: 13)).foregroundStyle(Theme.cardSecondary)
+            } else if case .live(let ago) = source {
+                LiveLabel(text: Self.liveDetail(minutesAgo: ago), size: 13)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 14)
@@ -148,6 +151,11 @@ struct SpotDetailView: View {
         .padding(.horizontal, 14).padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.cream))
+    }
+
+    /// "Timed by students 6 min ago".
+    static func liveDetail(minutesAgo: Int) -> String {
+        minutesAgo < 1 ? "Timed by students just now" : "Timed by students \(minutesAgo) min ago"
     }
 
     private func methodNote(day: ServiceTime) -> String {

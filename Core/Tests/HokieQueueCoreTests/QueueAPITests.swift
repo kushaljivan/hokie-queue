@@ -72,7 +72,44 @@ private let smallHandler: @Sendable (URLRequest) -> (Int, Data) = { req in
         #expect(s.fetchedAt == now)
         let queries = Stub.requests.compactMap { $0.url?.query }
         #expect(queries.contains { $0.contains("active=eq.true") })
-        #expect(Stub.requests.count == 5)
+        #expect(Stub.requests.count == 6)
+        #expect(s.liveTimings.isEmpty)   // rpc 404s in this handler: no live timings, snapshot still loads
+    }
+
+    @Test func test_fetch_recent_timings_posts_rpc_and_decodes() async throws {
+        Stub.set { req in
+            guard req.url!.path == "/rest/v1/rpc/recent_timings" else { return (404, Data()) }
+            return (200, json(#"[{"spot_id":"burger-37","wait_minutes":8,"sample_count":3,"last_at":"2027-01-20T17:10:00.123456+00:00"}]"#))
+        }
+        let rows = try await makeAPI().fetchRecentTimings()
+        #expect(rows == [LiveTiming(spotId: "burger-37", waitMinutes: 8, sampleCount: 3,
+                                    lastAt: QueueAPI.parseTimestamp("2027-01-20T17:10:00.123456+00:00")!)])
+        let r = Stub.requests[0]
+        #expect(r.httpMethod == "POST")
+        #expect(r.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        #expect(r.value(forHTTPHeaderField: "apikey") == "KEY")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer KEY")
+        #expect(body(r) == Data("{}".utf8))
+    }
+
+    @Test func test_snapshot_includes_live_timings_by_spot() async throws {
+        Stub.set { req in
+            if req.url!.path == "/rest/v1/rpc/recent_timings" {
+                return (200, json(#"[{"spot_id":"d2","wait_minutes":5,"sample_count":1,"last_at":"2027-01-20T17:10:00+00:00"}]"#))
+            }
+            return smallHandler(req)
+        }
+        let s = try await makeAPI().fetchSnapshot()
+        #expect(s.liveTimings["d2"]?.waitMinutes == 5)
+    }
+
+    @Test func test_live_timings_failure_does_not_fail_snapshot() async throws {
+        Stub.set { req in
+            req.url!.path == "/rest/v1/rpc/recent_timings" ? (500, Data()) : smallHandler(req)
+        }
+        let s = try await makeAPI().fetchSnapshot()
+        #expect(s.spots.count == 2)
+        #expect(s.liveTimings.isEmpty)
     }
 
     @Test func test_sends_apikey_and_bearer_headers() async throws {

@@ -28,6 +28,28 @@ struct SnapshotCacheTests {
         #expect(abs(l.gym[0].fetchedAt.timeIntervalSince(t)) < 1)
     }
 
+    @Test func test_cache_roundtrips_live_timings() throws {
+        let cache = SnapshotCache(directory: tempDir())
+        let t = Date(timeIntervalSince1970: 1_800_000_000)
+        var s = Snapshot(spots: [], periods: [], estimates: [], gameDays: [], gym: [], fetchedAt: t)
+        s.liveTimings = ["a": LiveTiming(spotId: "a", waitMinutes: 8, sampleCount: 2, lastAt: t)]
+        try cache.save(s)
+        let l = try #require(cache.load())
+        #expect(l.liveTimings["a"]?.waitMinutes == 8)
+        #expect(l.liveTimings["a"]?.sampleCount == 2)
+        #expect(abs(l.liveTimings["a"]!.lastAt.timeIntervalSince(t)) < 1)
+    }
+
+    /// Caches written before live timings existed still load (with none).
+    @Test func test_cache_loads_old_snapshot_without_live_timings() throws {
+        let d = tempDir()
+        let old = #"{"spots":[{"id":"a","name":"A","category":"dining","display":"minutes","isHall":false,"sortOrder":0,"active":true}],"periods":[],"estimates":[],"gameDays":["2027-09-04"],"gym":[],"fetchedAt":"2027-01-15T08:00:00Z"}"#
+        try Data(old.utf8).write(to: d.appendingPathComponent("snapshot.json"))
+        let l = try #require(SnapshotCache(directory: d).load())
+        #expect(l.spots.map(\.id) == ["a"])
+        #expect(l.liveTimings.isEmpty)
+    }
+
     @Test func test_cache_load_missing_returns_nil() {
         #expect(SnapshotCache(directory: tempDir()).load() == nil)
     }

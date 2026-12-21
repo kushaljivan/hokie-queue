@@ -34,8 +34,25 @@ public final class QueueAPI: Sendable {
         async let estimates: [Estimate] = fetchAll("estimates", query: "select=*", order: "spot_id,weekday,slot_start,day_type")
         async let days: [GameDayRow] = fetchAll("game_days", query: "select=date", order: "date")
         async let gym: [GymReading] = fetchAll("gym_latest", query: "select=spot_id,percent,fetched_at", order: "spot_id")
+        async let live = try? fetchRecentTimings()   // optional: never fails the snapshot
+        let liveRows = await live ?? []
         return try await Snapshot(spots: spots, periods: periods, estimates: estimates,
-                                  gameDays: Set(days.map(\.date)), gym: gym, fetchedAt: now)
+                                  gameDays: Set(days.map(\.date)), gym: gym, fetchedAt: now,
+                                  liveTimings: Dictionary(liveRows.map { ($0.spotId, $0) }, uniquingKeysWith: { a, _ in a }))
+    }
+
+    /// Recent student timings per spot (`POST /rest/v1/rpc/recent_timings`, aggregated server-side).
+    public func fetchRecentTimings() async throws -> [LiveTiming] {
+        var req = URLRequest(url: config.url.appendingPathComponent("rest/v1/rpc/recent_timings"))
+        req.httpMethod = "POST"
+        applyAuth(&req)
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("application/json", forHTTPHeaderField: "Accept")
+        req.httpBody = Data("{}".utf8)
+        let (data, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw QueueAPIError.badResponse }
+        guard http.statusCode == 200 else { throw QueueAPIError.http(status: http.statusCode, path: req.url?.path ?? "") }
+        return try Self.makeDecoder().decode([LiveTiming].self, from: data)
     }
 
     /// 409 (already answered today) counts as success.

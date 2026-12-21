@@ -203,6 +203,14 @@ final class AppModel {
         showLogged(minutes: logged.minutes, spotId: logged.spotId)
     }
 
+    /// Re-fetches only the live timings (e.g. ~2 s after a timing was logged, so it shows up on cards).
+    func refreshLiveTimings() async {
+        guard let api, var s = snapshot, let rows = try? await api.fetchRecentTimings() else { return }
+        s.liveTimings = Dictionary(rows.map { ($0.spotId, $0) }, uniquingKeysWith: { a, _ in a })
+        try? cache.save(s)
+        apply(s)
+    }
+
     /// Reloads the timer from the store (a Live Activity button may have changed it).
     func refreshTimer() {
         let stored = timerController.current(at: liveNow())
@@ -222,6 +230,8 @@ final class AppModel {
         Task { [weak self] in
             try? await Task.sleep(for: .seconds(2))
             if let self, self.timingsLogged == n { self.timerThanks = nil }
+            // The upload runs in the background; by now it has usually landed.
+            await self?.refreshLiveTimings()
         }
     }
 
@@ -366,6 +376,14 @@ final class AppModel {
         var s = s
         #if DEBUG
         s.spots = Self.withDebugCoordinates(s.spots)
+        // HQ_FAKE_LIVE=<spot id>:<minutes>:<minutes ago>: a live timing (3 samples) for screenshots.
+        if let raw = ProcessInfo.processInfo.environment["HQ_FAKE_LIVE"] {
+            let p = raw.split(separator: ":").map(String.init)
+            if p.count == 3, let m = Int(p[1]), let ago = Double(p[2]) {
+                s.liveTimings[p[0]] = LiveTiming(spotId: p[0], waitMinutes: m, sampleCount: 3,
+                                                 lastAt: clock.addingTimeInterval(-ago * 60))
+            }
+        }
         #endif
         snapshot = s
         engine = EstimateEngine(snapshot: s)
