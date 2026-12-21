@@ -20,12 +20,13 @@ struct NowView: View {
         return f
     }()
 
-    /// Open before closed; with a location, nearest first instead (spots without coordinates keep their
-    /// order, after the rest) and each card gets a walk caption.
+    /// Open before closed; with a location, each group is nearest first (spots without coordinates keep
+    /// their order, after the rest) and each card gets a walk caption.
     static func sorted(_ spots: [Spot], engine: EstimateEngine, now: Date,
                        location: GeoPoint? = nil, all: [Spot] = []) -> [(Spot, CardInfo)] {
         if let location {
-            return Nearby.sortedByDistance(spots, from: location, spots: all).map { spot in
+            let open = Set(spots.filter { !CardInfo.make($0, engine: engine, now: now).isClosed }.map(\.id))
+            return Nearby.sortedOpenFirst(spots, from: location, spots: all) { open.contains($0.id) }.map { spot in
                 var info = CardInfo.make(spot, engine: engine, now: now)
                 info.walk = Nearby.distance(from: location, to: spot, spots: all).flatMap(Nearby.walkCaption(meters:))
                 return (spot, info)
@@ -108,6 +109,9 @@ struct NowView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header(snap, hasNightlife: hasNightlife, selected: selected)
+                if let s = model.shortcut {
+                    NearbyShortcutCard(shortcut: s, onOpen: select)
+                }
                 if model.showLocationCard {
                     LocationPermissionCard().transition(.opacity)
                 }
@@ -130,15 +134,12 @@ struct NowView: View {
                 }
             }
             .padding(.horizontal, 16)
+            .animation(.easeInOut(duration: 0.25), value: model.shortcut)
         }
         .contentMargins(.bottom, Theme.tabBarClearance, for: .scrollContent)
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                TimerBanner { spot in path.append(spot) }
-                if let s = model.shortcut { NearbyShortcutCard(shortcut: s) }
-            }
-            .animation(.easeInOut(duration: 0.25), value: model.activeTimer)
-            .animation(.easeInOut(duration: 0.25), value: model.shortcut)
+            TimerBanner { spot in path.append(spot) }
+                .animation(.easeInOut(duration: 0.25), value: model.activeTimer)
         }
         #if DEBUG
         .defaultScrollAnchor(ProcessInfo.processInfo.environment["HQ_SCROLL_BOTTOM"] == "1" ? .bottom : .top)

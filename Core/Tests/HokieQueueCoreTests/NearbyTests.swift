@@ -103,6 +103,8 @@ private enum Campus {
     #expect(s?.nearest.id == "owens")
     #expect(s?.options.map(\.spot.id) == ["hokie-grill-chick-fil-a", "hokie-grill-dunkin"])
     #expect(s?.options.map(\.minutes) == [12, nil])
+    #expect(s?.moreCount == 0)
+    #expect(s?.moreHall?.id == "hokie-grill")   // nearest hall (Owens itself is not a hall)
 }
 
 @Test func test_shortcut_closed_spots_not_in_title() {
@@ -125,7 +127,7 @@ private enum Campus {
     #expect(s?.isSingleStandalone == true)
 }
 
-@Test func test_shortcut_caps_options_at_6() {
+@Test func test_shortcut_caps_options_at_4_with_more() {
     var snap = Campus.snapshot()
     for i in 0..<5 {
         snap.spots.append(Spot(id: "squires-x\(i)", name: "X\(i)", category: .dining, display: .minutes,
@@ -134,7 +136,10 @@ private enum Campus {
     }
     let s = Nearby.shortcutOptions(snapshot: snap, location: Campus.squires, at: Campus.now,
                                    engine: EstimateEngine(snapshot: snap))
-    #expect(s?.options.count == 6)
+    // 7 timeable venues: 4 chips, "+3 more" opens the hall.
+    #expect(s?.options.count == 4)
+    #expect(s?.moreCount == 3)
+    #expect(s?.moreHall?.id == "squires")
     #expect(s?.options.first?.spot.id == "squires-burger-37")
 }
 
@@ -144,4 +149,37 @@ private enum Campus {
     // the-burg and mccomas have no coordinates: they keep their relative order, after the rest.
     let ids = Nearby.sortedByDistance(top, from: Campus.tots, spots: snap.spots).map(\.id)
     #expect(ids == ["tots", "squires", "hokie-grill", "owens", "d2", "mccomas", "the-burg"])
+}
+
+@Test func test_sort_open_first_then_distance() {
+    let snap = Campus.snapshot(closed: ["squires"])
+    let top = snap.spots.filter { $0.parentId == nil && $0.category == .dining }
+    let engine = EstimateEngine(snapshot: snap)
+    let ids = Nearby.sortedOpenFirst(top, from: Campus.tots, spots: snap.spots) { engine.isOpen($0.id, at: Campus.now) }
+        .map(\.id)
+    // Squires is nearest but closed: open spots by distance, then closed ones by distance.
+    #expect(ids == ["hokie-grill", "owens", "d2", "squires"])
+}
+
+@Test func test_dismissals_expire_after_2h_or_150m() {
+    let snap = Campus.snapshot()
+    let t0 = Campus.now
+    var d = ShortcutDismissals()
+    d.dismiss(["owens", "hokie-grill"], at: t0)
+    #expect(d.isDismissed("owens", at: t0.addingTimeInterval(60)))
+    #expect(!d.isDismissed("squires", at: t0))
+    #expect(!d.isDismissed("owens", at: t0.addingTimeInterval(2 * 3600)))
+
+    // Still nearby (100 m): kept. More than 150 m from Owens but not Hokie Grill: only Owens clears.
+    d.expire(location: Campus.north(of: Campus.owens, 100), spots: snap.spots, at: t0.addingTimeInterval(60))
+    #expect(d.ids == ["hokie-grill", "owens"])
+    d.expire(location: Campus.north(of: Campus.owens, 160), spots: snap.spots, at: t0.addingTimeInterval(60))
+    #expect(d.ids == ["hokie-grill"])
+    d.expire(location: nil, spots: snap.spots, at: t0.addingTimeInterval(2 * 3600))
+    #expect(d.ids.isEmpty)
+
+    // Round-trips through JSON (UserDefaults).
+    var e = ShortcutDismissals(); e.dismiss(["tots"], at: t0)
+    let back = try? JSONDecoder().decode(ShortcutDismissals.self, from: JSONEncoder().encode(e))
+    #expect(back == e)
 }

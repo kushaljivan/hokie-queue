@@ -53,6 +53,8 @@ struct LocationPermissionCard: View {
 struct NearbyShortcutCard: View {
     @Environment(AppModel.self) private var model
     let shortcut: Shortcut
+    /// Opens a spot ("+N more" opens the nearest hall).
+    let onOpen: (Spot) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -97,13 +99,25 @@ struct NearbyShortcutCard: View {
                             .accessibilityHint("Starts a timer for your wait at \(option.spot.name)")
                     }
                 }
+                if shortcut.moreCount > 0, let hall = shortcut.moreHall {
+                    Button { onOpen(hall) } label: {
+                        HStack(spacing: 3) {
+                            Text("+\(shortcut.moreCount) more at \(hall.name)")
+                            Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
+                        }
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(Theme.maroon)
+                        .padding(.vertical, 2)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
         }
         .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 14)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.cream)
-            .shadow(color: .black.opacity(0.25), radius: 8, y: 3))
-        .padding(.horizontal, 16).padding(.top, 4).padding(.bottom, 4)
+        .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.cream))
+        .padding(.top, 12)
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
 

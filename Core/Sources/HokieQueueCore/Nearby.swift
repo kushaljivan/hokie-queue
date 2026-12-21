@@ -16,8 +16,12 @@ public struct Shortcut: Equatable, Sendable {
     }
     /// Open spots within the radius, nearest first.
     public let titleSpots: [Spot]
-    /// Timer-eligible open lines among `titleSpots` (venues or standalone minutes spots), at most 6.
+    /// Timer-eligible open lines among `titleSpots` (venues or standalone minutes spots), at most 4.
     public let options: [Option]
+    /// Timeable lines left out by the cap ("+N more").
+    public let moreCount: Int
+    /// Nearest hall among `titleSpots` ("+N more" opens it).
+    public var moreHall: Spot? { titleSpots.first(where: \.isHall) }
 
     public var nearest: Spot { titleSpots[0] }
 
@@ -34,7 +38,7 @@ public struct Shortcut: Equatable, Sendable {
 /// Pure distance helpers for nearby-first sorting and the "You're at" shortcut.
 public enum Nearby {
     public static let shortcutRadius: Double = 60
-    public static let maxOptions = 6
+    public static let maxOptions = 4
     /// Walking pace for captions.
     public static let walkMetersPerMinute: Double = 80
     /// Walk captions are shown up to this distance.
@@ -90,6 +94,13 @@ public enum Nearby {
         return (located + keyed.filter { $0.2 == nil }).map(\.1)
     }
 
+    /// Open spots first, then closed ones; each group nearest first (no coordinates last, original order).
+    public static func sortedOpenFirst(_ items: [Spot], from location: GeoPoint, spots: [Spot],
+                                       isOpen: (Spot) -> Bool) -> [Spot] {
+        let sorted = sortedByDistance(items, from: location, spots: spots)
+        return sorted.filter(isOpen) + sorted.filter { !isOpen($0) }
+    }
+
     /// The "You're at" card: open (non-gym) top-level spots within 60 m and the open lines there that can be
     /// timed. Nil when none of them has a timeable line (busyness spots, closed halls, too far away).
     public static func shortcutOptions(snapshot: Snapshot, location: GeoPoint, at now: Date,
@@ -108,12 +119,47 @@ public enum Nearby {
             }
         }
         guard !options.isEmpty else { return nil }
-        return Shortcut(titleSpots: near, options: Array(options.prefix(maxOptions)))
+        return Shortcut(titleSpots: near, options: Array(options.prefix(maxOptions)),
+                        moreCount: max(0, options.count - maxOptions))
     }
 
     /// A hall counts as open when it or any of its venues is.
     private static func isOpen(_ s: Spot, engine: EstimateEngine, at now: Date) -> Bool {
         if engine.isOpen(s.id, at: now) { return true }
         return s.isHall && engine.venues(of: s.id).contains { engine.isOpen($0.id, at: now) }
+    }
+}
+
+/// Spots whose "You're at" card was closed with "×" (stored in UserDefaults as ids + time; no location).
+/// A dismissal ends after 2 hours, or once the user has been more than 150 m from that spot.
+public struct ShortcutDismissals: Codable, Equatable, Sendable {
+    public static let duration: TimeInterval = 2 * 3600
+    public static let clearMeters: Double = 150
+
+    private var dismissedAt: [String: Date] = [:]
+    public init() {}
+
+    public var ids: [String] { dismissedAt.keys.sorted() }
+
+    public mutating func dismiss(_ spotIds: [String], at now: Date) {
+        for id in spotIds { dismissedAt[id] = now }
+    }
+
+    public func isDismissed(_ spotId: String, at now: Date) -> Bool {
+        guard let at = dismissedAt[spotId] else { return false }
+        return now.timeIntervalSince(at) < Self.duration
+    }
+
+    /// Drops expired entries and those more than 150 m from `location` (or missing from `spots`).
+    public mutating func expire(location: GeoPoint?, spots: [Spot], at now: Date) {
+        for (id, at) in dismissedAt {
+            var far = false
+            if let location {
+                far = spots.first(where: { $0.id == id })
+                    .flatMap { Nearby.distance(from: location, to: $0, spots: spots) }
+                    .map { $0 > Self.clearMeters } ?? true
+            }
+            if far || now.timeIntervalSince(at) >= Self.duration { dismissedAt[id] = nil }
+        }
     }
 }

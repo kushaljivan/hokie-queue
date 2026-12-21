@@ -27,8 +27,8 @@ final class AppModel {
 
     /// When-In-Use location while the app is active (memory only; never saved or sent).
     let location = LocationService()
-    /// "You're at" card dismissed per spot (memory only): hidden until >150 m away or 2 h.
-    private var shortcutDismissed: [String: Date] = [:]
+    /// "You're at" cards closed with "×" (spot ids + time in UserDefaults): hidden until >150 m away or 2 h.
+    private var shortcutDismissals: ShortcutDismissals
     /// "See what's near you first" card: "Not now" hides it until this date.
     private var locationCardSnoozedUntil: Date
 
@@ -40,6 +40,8 @@ final class AppModel {
         timerController = defaults === UserDefaults.standard ? .shared : LineTimerController(defaults: defaults)
         api = AppConfig.makeAPI()
         locationCardSnoozedUntil = defaults.object(forKey: Self.locationCardKey) as? Date ?? .distantPast
+        shortcutDismissals = defaults.data(forKey: Self.shortcutDismissalsKey)
+            .flatMap { try? JSONDecoder().decode(ShortcutDismissals.self, from: $0) } ?? ShortcutDismissals()
         activeTimer = timerController.current(at: liveNow())
         // A Live Activity button finished/cancelled the timer (the intent runs in this process).
         NotificationCenter.default.addObserver(forName: LineTimerController.didChange, object: nil, queue: .main) { [weak self] note in
@@ -255,8 +257,7 @@ final class AppModel {
 
     private static let locationCardKey = "locationCardSnoozedUntil"
     static let locationCardSnooze: TimeInterval = 14 * 24 * 3600
-    static let shortcutDismissFor: TimeInterval = 2 * 3600
-    static let shortcutDismissClearMeters: Double = 150
+    private static let shortcutDismissalsKey = "shortcutDismissals"
 
     /// Show the location permission card: never asked yet, and not snoozed with "Not now".
     var showLocationCard: Bool { location.canAsk && Date() >= locationCardSnoozedUntil }
@@ -273,22 +274,25 @@ final class AppModel {
     var shortcut: Shortcut? {
         guard activeTimer == nil, let loc = userLocation, let snapshot, let engine,
               let s = Nearby.shortcutOptions(snapshot: snapshot, location: loc, at: now, engine: engine) else { return nil }
-        if let at = shortcutDismissed[s.nearest.id], Date().timeIntervalSince(at) < Self.shortcutDismissFor { return nil }
+        if shortcutDismissals.isDismissed(s.nearest.id, at: Date()) { return nil }
         return s
     }
 
     /// "×": hide the card for every spot it named.
     func dismissShortcut(_ s: Shortcut) {
-        for spot in s.titleSpots { shortcutDismissed[spot.id] = Date() }
+        shortcutDismissals.dismiss(s.titleSpots.map(\.id), at: Date())
+        saveShortcutDismissals()
     }
 
     private func expireShortcutDismissals() {
-        guard !shortcutDismissed.isEmpty, let loc = location.location, let spots = snapshot?.spots else { return }
-        for (id, at) in shortcutDismissed {
-            let far = spot(id: id).flatMap { Nearby.distance(from: loc, to: $0, spots: spots) }
-                .map { $0 > Self.shortcutDismissClearMeters } ?? true
-            if far || Date().timeIntervalSince(at) >= Self.shortcutDismissFor { shortcutDismissed[id] = nil }
-        }
+        guard !shortcutDismissals.ids.isEmpty, let spots = snapshot?.spots else { return }
+        let before = shortcutDismissals
+        shortcutDismissals.expire(location: location.location, spots: spots, at: Date())
+        if shortcutDismissals != before { saveShortcutDismissals() }
+    }
+
+    private func saveShortcutDismissals() {
+        defaults.set(try? JSONEncoder().encode(shortcutDismissals), forKey: Self.shortcutDismissalsKey)
     }
 
     /// Walk caption for a Now card, when location is known and the spot is within 2 km.
