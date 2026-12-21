@@ -5,6 +5,8 @@ import HokieQueueCore
 struct SpotDetailView: View {
     @Environment(AppModel.self) private var model
     let spot: Spot
+    /// Rendered share card for the current reading.
+    @State private var shareImage: UIImage?
 
     var body: some View {
         ScreenBackground {
@@ -33,7 +35,8 @@ struct SpotDetailView: View {
         let hours = Self.hoursLine(spot.id, weekday: day.weekday, periods: snap.periods)
         let quiet = isOpen ? quietestNext(engine, now: now, reading: reading, day: day, periods: snap.periods) : nil
         return VStack(alignment: .leading, spacing: 14) {
-            header(hall: hall)
+            header(hall: hall, share: ShareCardView(spotName: spot.name, hallName: hall?.name, reading: reading,
+                                                    level: level, source: display.source, now: now))
             readingCard(reading, level: level, isOpen: isOpen, source: display.source)
             LineTimerSection(spot: spot)
             if !curve.isEmpty {
@@ -48,7 +51,7 @@ struct SpotDetailView: View {
         }
     }
 
-    private func header(hall: Spot?) -> some View {
+    private func header(hall: Spot?, share: ShareCardView) -> some View {
         HStack(alignment: .top, spacing: 0) {
             VStack(alignment: .leading, spacing: 3) {
                 if let hall {
@@ -61,16 +64,44 @@ struct SpotDetailView: View {
                     .foregroundStyle(Theme.cream)
             }
             Spacer(minLength: 8)
-            headerButtons
+            headerButtons(share)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private var headerButtons: some View {
-        HStack(spacing: 0) {
+    private func headerButtons(_ card: ShareCardView) -> some View {
+        let text = ShareText.message(spotName: spot.name, reading: card.reading, source: card.source, link: AppLinks.appStore)
+        return HStack(spacing: 0) {
+            Group {
+                if let shareImage {
+                    let image = Image(uiImage: shareImage)
+                    ShareLink(item: image, message: Text(text), preview: SharePreview(spot.name, image: image)) { shareIcon }
+                } else {
+                    ShareLink(item: text) { shareIcon }
+                }
+            }
+            .accessibilityLabel("Share wait")
             FavoriteButton(spot: spot)
         }
         .padding(.top, -6).padding(.trailing, -10)
+        .task(id: "\(card.reading.primaryText)|\(String(describing: card.source))|\(Int(card.now.timeIntervalSince1970 / 60))") {
+            shareImage = card.render()
+            #if DEBUG
+            // HQ_SHARE_PNG=1: save the card to Documents/share-card.png (checks / screenshots).
+            if ProcessInfo.processInfo.environment["HQ_SHARE_PNG"] == "1", let data = shareImage?.pngData(),
+               let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first {
+                try? data.write(to: docs.appendingPathComponent("share-card.png"))
+            }
+            #endif
+        }
+    }
+
+    private var shareIcon: some View {
+        Image(systemName: "square.and.arrow.up")
+            .font(.system(size: 18, weight: .semibold))
+            .foregroundStyle(Theme.cream.opacity(0.85))
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
     }
 
     private func readingCard(_ r: WaitReading, level: WaitLevel?, isOpen: Bool, source: ReadingSource) -> some View {
