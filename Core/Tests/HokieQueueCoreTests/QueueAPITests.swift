@@ -161,4 +161,47 @@ private let smallHandler: @Sendable (URLRequest) -> (Int, Data) = { req in
             try await makeAPI().submit(fb())
         }
     }
+
+    private func timing() -> TimingSubmission {
+        TimingSubmission(spotId: "burger-37", installId: UUID(), startedAt: Date(timeIntervalSince1970: 1_800_000_000),
+                         waitSeconds: 372, shownValue: 9, weekday: 3, slotStart: 720)
+    }
+
+    /// URLProtocol sees the body as a stream, not `httpBody`.
+    private func body(_ r: URLRequest) -> Data {
+        if let d = r.httpBody { return d }
+        guard let s = r.httpBodyStream else { return Data() }
+        s.open(); defer { s.close() }
+        var out = Data()
+        var buf = [UInt8](repeating: 0, count: 4096)
+        while s.hasBytesAvailable {
+            let n = s.read(&buf, maxLength: buf.count)
+            if n <= 0 { break }
+            out.append(buf, count: n)
+        }
+        return out
+    }
+
+    @Test func test_submit_timing_201_headers_and_body() async throws {
+        Stub.set { _ in (201, Data()) }
+        try await makeAPI().submit(timing())
+        let r = Stub.requests[0]
+        #expect(r.httpMethod == "POST")
+        #expect(r.url!.path == "/rest/v1/timings")
+        #expect(r.value(forHTTPHeaderField: "Content-Type") == "application/json")
+        #expect(r.value(forHTTPHeaderField: "Prefer") == "return=minimal")
+        #expect(r.value(forHTTPHeaderField: "apikey") == "KEY")
+        #expect(r.value(forHTTPHeaderField: "Authorization") == "Bearer KEY")
+        let json = try JSONSerialization.jsonObject(with: body(r)) as! [String: Any]
+        #expect(Set(json.keys) == ["spot_id", "install_id", "started_at", "wait_seconds", "shown_value", "weekday", "slot_start"])
+        #expect(json["started_at"] as? String == "2027-01-15T08:00:00.000Z")
+        #expect(json["wait_seconds"] as? Int == 372)
+    }
+
+    @Test func test_submit_timing_non_201_throws() async {
+        Stub.set { _ in (400, Data()) }
+        await #expect(throws: QueueAPIError.http(status: 400, path: "/rest/v1/timings")) {
+            try await makeAPI().submit(timing())
+        }
+    }
 }

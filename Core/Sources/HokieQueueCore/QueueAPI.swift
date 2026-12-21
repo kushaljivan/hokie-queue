@@ -38,23 +38,33 @@ public final class QueueAPI: Sendable {
                                   gameDays: Set(days.map(\.date)), gym: gym, fetchedAt: now)
     }
 
+    /// 409 (already answered today) counts as success.
     public func submit(_ f: FeedbackSubmission) async throws {
-        var req = URLRequest(url: config.url.appendingPathComponent("rest/v1/feedback"))
-        req.httpMethod = "POST"
-        applyAuth(&req)
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.setValue("return=minimal", forHTTPHeaderField: "Prefer")
-        req.httpBody = try JSONEncoder().encode(f)
-        let (_, resp) = try await session.data(for: req)
-        guard let http = resp as? HTTPURLResponse else { throw QueueAPIError.badResponse }
-        guard http.statusCode == 201 || http.statusCode == 409 else {
-            throw QueueAPIError.http(status: http.statusCode, path: req.url?.path ?? "")
-        }
+        try await insert(f, into: "feedback", okStatuses: [201, 409])
+    }
+
+    /// One timed wait. Only 201 is success.
+    public func submit(_ t: TimingSubmission) async throws {
+        try await insert(t, into: "timings", okStatuses: [201])
     }
 
     // MARK: - Internals
 
     private struct GameDayRow: Decodable { var date: String }
+
+    private func insert<T: Encodable>(_ row: T, into table: String, okStatuses: Set<Int>) async throws {
+        var req = URLRequest(url: config.url.appendingPathComponent("rest/v1/\(table)"))
+        req.httpMethod = "POST"
+        applyAuth(&req)
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("return=minimal", forHTTPHeaderField: "Prefer")
+        req.httpBody = try JSONEncoder().encode(row)
+        let (_, resp) = try await session.data(for: req)
+        guard let http = resp as? HTTPURLResponse else { throw QueueAPIError.badResponse }
+        guard okStatuses.contains(http.statusCode) else {
+            throw QueueAPIError.http(status: http.statusCode, path: req.url?.path ?? "")
+        }
+    }
 
     private func applyAuth(_ req: inout URLRequest) {
         req.setValue(config.anonKey, forHTTPHeaderField: "apikey")

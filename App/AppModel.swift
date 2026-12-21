@@ -11,10 +11,17 @@ final class AppModel {
     var isLoading = false
     var now = Date()
     var pendingFeedback: LastView?
+    /// The one running line timer (persisted; survives relaunch).
+    private(set) var activeTimer: LineTimer?
+    /// "Thanks! Logged 8 min", shown for ~2 s after finishing a timer.
+    private(set) var timerThanks: String?
+    /// Bumped on each logged timing (drives the success haptic).
+    private(set) var timingsLogged = 0
 
     private let api: QueueAPI?
     private let cache: SnapshotCache
     private let lastViewStore: LastViewStore
+    private let timerStore: LineTimerStore
     private let defaults: UserDefaults
     private var feedbackChecked = false
 
@@ -23,6 +30,7 @@ final class AppModel {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         cache = SnapshotCache(directory: caches.appendingPathComponent("HokieQueue", isDirectory: true))
         lastViewStore = LastViewStore(defaults: defaults)
+        timerStore = LineTimerStore(defaults: defaults)
         let info = Bundle.main.infoDictionary
         if let urlString = info?["SUPABASE_URL"] as? String, let url = URL(string: urlString),
            let key = info?["SUPABASE_ANON_KEY"] as? String, !key.isEmpty {
@@ -30,6 +38,22 @@ final class AppModel {
         } else {
             api = nil
         }
+        activeTimer = timerStore.load(at: liveNow())
+    }
+
+    #if DEBUG
+    private static let fakeNow: Date? = ProcessInfo.processInfo.environment["HQ_FAKE_NOW"]
+        .flatMap { ISO8601DateFormatter().date(from: $0) }
+    private static let launchedAt = Date()
+    #endif
+
+    /// Running wall-clock time for line timers. With DEBUG HQ_FAKE_NOW it ticks forward from the fake
+    /// moment (the `now` clock stays pinned), so a seeded timer counts up in screenshots.
+    func liveNow(_ real: Date = Date()) -> Date {
+        #if DEBUG
+        if let f = Self.fakeNow { return f.addingTimeInterval(real.timeIntervalSince(Self.launchedAt)) }
+        #endif
+        return real
     }
 
     /// Current time; DEBUG builds can pin it with HQ_FAKE_NOW (ISO 8601) to exercise open states.
@@ -52,10 +76,13 @@ final class AppModel {
         if snapshot == nil, let cached = cache.load() { apply(cached) }
         #if DEBUG
         seedDebugLastView()
+        seedDebugTimer()
         #endif
+        if let t = activeTimer, t.isExpired(at: liveNow()) { cancelTimer() }   // forgotten while backgrounded
         evaluateFeedbackOncePerForeground()
         let ok = await fetch()
         #if DEBUG
+        if ok { seedDebugTimer() }
         if ok, pendingFeedback == nil, seedDebugLastView() { feedbackChecked = false; evaluateFeedbackOncePerForeground() }
         #else
         _ = ok
@@ -131,7 +158,65 @@ final class AppModel {
         try? await api.submit(sub)
     }
 
+    // MARK: Line timer
+
+    func canTime(_ spot: Spot) -> Bool { engine?.canTime(spot.id, at: liveNow()) ?? false }
+
+    func spot(id: String) -> Spot? { snapshot?.spots.first { $0.id == id } }
+
+    /// Starts timing `spot`, replacing any running timer (the view confirms that first).
+    func startTimer(spot: Spot) {
+        guard let engine, let t = engine.lineTimer(for: spot.id, at: liveNow()) else { return }
+        timerStore.save(t)
+        activeTimer = t
+        timerThanks = nil
+    }
+
+    func cancelTimer() {
+        timerStore.clear()
+        activeTimer = nil
+    }
+
+    /// "I'm at the front": submit in the background if the wait is plausible (20 s ... 3 h), else drop silently.
+    func finishTimer() {
+        guard let t = activeTimer else { return }
+        cancelTimer()
+        guard let sub = t.submission(at: liveNow(), installID: installId) else { return }
+        // They gave better data than a feedback card could: don't ask about this spot.
+        if let c = lastViewStore.current, c.spotId == t.spotId { lastViewStore.markPrompted() }
+        if pendingFeedback?.spotId == t.spotId { pendingFeedback = nil }
+        let minutes = max(1, Int((Double(sub.waitSeconds) / 60).rounded()))
+        timerThanks = "Thanks! Logged \(minutes) min"
+        timingsLogged += 1
+        let n = timingsLogged
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(2))
+            if let self, self.timingsLogged == n { self.timerThanks = nil }
+        }
+        guard let api else { return }
+        Task {
+            do { try await api.submit(sub) } catch {
+                #if DEBUG
+                Logger(subsystem: "HokieQueue", category: "timer").error("timing submit failed: \(String(describing: error))")
+                #endif
+            }
+        }
+    }
+
     #if DEBUG
+    /// HQ_TIMER_SPOT=<spot id> [HQ_TIMER_AGO=<seconds>]: a timer started that long ago (default 0), once per launch.
+    private static var timerSeeded = false
+    private func seedDebugTimer() {
+        let env = ProcessInfo.processInfo.environment
+        guard !Self.timerSeeded, let id = env["HQ_TIMER_SPOT"], let engine else { return }
+        let ago = env["HQ_TIMER_AGO"].flatMap(TimeInterval.init) ?? 0
+        let start = liveNow().addingTimeInterval(-ago)
+        guard let t = engine.lineTimer(for: id, at: start) else { return }
+        Self.timerSeeded = true
+        timerStore.save(t)
+        activeTimer = t
+    }
+
     /// HQ_SEED_LASTVIEW=<spot id>: record a view of that spot 20 min before the current (fake) time,
     /// so it is past FeedbackPolicy.minimumAge. Needs an engine.
     @discardableResult

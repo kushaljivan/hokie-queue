@@ -34,6 +34,7 @@ struct SpotDetailView: View {
         return VStack(alignment: .leading, spacing: 14) {
             header(hall: hall)
             readingCard(reading, level: level, isOpen: isOpen)
+            LineTimerSection(spot: spot)
             if !curve.isEmpty {
                 chartCard(curve, now: now, isOpen: isOpen, day: day)
             }

@@ -109,6 +109,10 @@ struct NowView: View {
             .padding(.horizontal, 16)
         }
         .contentMargins(.bottom, Theme.tabBarClearance, for: .scrollContent)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            TimerBanner { spot in path.append(spot) }
+                .animation(.easeInOut(duration: 0.25), value: model.activeTimer)
+        }
         #if DEBUG
         .defaultScrollAnchor(ProcessInfo.processInfo.environment["HQ_SCROLL_BOTTOM"] == "1" ? .bottom : .top)
         #endif

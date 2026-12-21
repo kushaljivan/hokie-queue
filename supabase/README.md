@@ -23,6 +23,20 @@ Friendly alternative: Dashboard > Table Editor > pick the table > Insert > Impor
 ## Reading feedback
 Dashboard > Table Editor > `feedback_summary` (last 30 days, counts of lower/right/higher per spot and slot), or the SQL editor. Raw answers are in `feedback`. Only the dashboard/service role can read these.
 
+## Timings
+`migrations/0005_timings.sql` adds `timings`: one row per wait a student timed in the app ("I'm in line" ... "I'm at the front"), for spots that show minutes (dining venues, bars). Columns: `spot_id`, `install_id`, `started_at`, `wait_seconds` (20-10800), `shown_value` (the estimate shown at start, null if none), and `weekday`/`slot_start` of `started_at` (service day, same rules as feedback). `anon` may only INSERT those columns; it cannot read the table. A trigger rejects start times more than 2 minutes in the future or 4 hours in the past, and more than 30 rows per install per 24 h.
+
+Export for the estimate script (Dashboard > SQL Editor, then download CSV):
+
+```sql
+select t.spot_id, s.name as spot_name, t.weekday, t.slot_start,
+       round(t.wait_seconds / 60.0, 1) as wait_minutes, t.shown_value,
+       t.started_at at time zone 'America/New_York' as started_at_eastern, t.install_id
+from public.timings t
+join public.spots s on s.id = t.spot_id
+order by t.spot_id, t.weekday, t.slot_start, t.started_at;
+```
+
 ## Adding new tables or functions
 Default privileges for `anon`/`authenticated` on new objects in `public` are revoked (migration 0002). Every new table, sequence, view or function needs explicit `grant`s (and RLS policies) or the app cannot reach it. Feedback inserts are column-limited: anon may set only spot_id, install_id, shown_value, weekday, slot_start, answer.
 

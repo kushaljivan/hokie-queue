@@ -68,6 +68,7 @@ struct RootView: View {
         }
         .tint(Theme.orange)
         .onReceive(timer) { _ in if scenePhase == .active { model.tick() } }
+        .sensoryFeedback(.success, trigger: model.timingsLogged)
     }
 }
 
