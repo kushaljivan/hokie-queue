@@ -45,3 +45,10 @@ group by s.id
 order by s.id;
 ```
 Expect `rows_last_hour` around 12 per gym. If `age` is more than 15 minutes while the gyms are open, the feed is broken: check Dashboard > Edge Functions > fetch-gyms > Logs (401 means the two secrets differ) and `select * from cron.job_run_details order by start_time desc limit 10;`. The app already treats readings older than 20 minutes as stale and never shows them as live.
+
+## Turning the line log into estimates
+
+1. Fill in `data/HokieQueue-Line-Log.xlsx` (or its Google Sheets copy) and export the **Log** tab as CSV.
+2. Dry run: `python3 supabase/seed/build_estimates.py path/to/log.csv` lists rows used, rows skipped (with the reason), and how many 15-min slots change per spot.
+3. `python3 supabase/seed/build_estimates.py path/to/log.csv --write` rewrites `estimates.csv` (current estimates act as a prior; nearby timings pull them toward reality).
+4. `python3 supabase/seed/build_seed.py`, then load `seed.sql` as above (live DB: ask first).
