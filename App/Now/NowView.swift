@@ -113,12 +113,12 @@ struct NowView: View {
                 favoritesSection(engine)
                 switch selected {
                 case .dining:
-                    section("Grab & go", top.filter { $0.category == .dining && ($0.isHall || $0.display == .minutes) }, engine)
-                    section("All-you-can-eat", top.filter { $0.category == .dining && !$0.isHall && $0.display == .busyness }, engine)
+                    section("Grab & go", .grabAndGo, top.filter { $0.category == .dining && ($0.isHall || $0.display == .minutes) }, engine)
+                    section("All-you-can-eat", .allYouCanEat, top.filter { $0.category == .dining && !$0.isHall && $0.display == .busyness }, engine)
                 case .gym:
-                    section("Gyms · live", top.filter { $0.category == .gym }, engine)
+                    section("Gyms · live", .gyms, top.filter { $0.category == .gym }, engine)
                 case .nightlife:
-                    section("Main St tonight", top.filter { $0.category == .nightlife }, engine)
+                    section("Main St tonight", .nightlife, top.filter { $0.category == .nightlife }, engine)
                 }
                 if model.showLocationOffHint {
                     LocationOffHint().transition(.opacity)
@@ -215,21 +215,59 @@ struct NowView: View {
     }
 
     @ViewBuilder
-    private func section(_ title: String, _ spots: [Spot], _ engine: EstimateEngine) -> some View {
+    private func section(_ title: String, _ key: SectionKey, _ spots: [Spot], _ engine: EstimateEngine) -> some View {
         if !spots.isEmpty {
-            Text(title.uppercased())
-                .font(.system(size: 11.5, weight: .bold)).tracking(0.7)
-                .foregroundStyle(Theme.cream.opacity(0.8))
-                .padding(.horizontal, 4).padding(.top, 16).padding(.bottom, 7)
+            let items = ordered(key, spots, engine)
+            let ids = items.map(\.0.id)
+            sectionHeader(title, reset: model.savedOrder(key) == nil ? nil : key)
             VStack(spacing: 8) {
-                ForEach(Self.sorted(spots, engine: engine, now: model.now, location: model.userLocation,
-                                    all: model.snapshot?.spots ?? []), id: \.0.id) { spot, info in
-                    Button { select(spot) } label: { SpotCard(info: info) }
-                        .buttonStyle(.plain)
-                        .favoriteContextMenu(spot)
+                ForEach(items, id: \.0.id) { spot, info in
+                    reorderableCard(spot, info, key, ids)
                 }
             }
         }
+    }
+
+    /// The user's saved order for the section, else the default: open first, nearest first with a location
+    /// (gyms: always sort order). Cards get a walk caption when location is known.
+    private func ordered(_ key: SectionKey, _ spots: [Spot], _ engine: EstimateEngine) -> [(Spot, CardInfo)] {
+        let infos = Dictionary(spots.map { ($0.id, CardInfo.make($0, engine: engine, now: model.now)) },
+                               uniquingKeysWith: { a, _ in a })
+        let open = Set(infos.filter { !$0.value.isClosed }.map(\.key))
+        let fallback = SectionOrder.defaultOrder(for: key, location: model.userLocation,
+                                                 spots: model.snapshot?.spots ?? [], openIds: open)
+        return SectionOrder.apply(saved: model.savedOrder(key), spots: spots, fallback: fallback).map { spot in
+            var info = infos[spot.id]!
+            info.walk = model.walkCaption(for: spot)
+            return (spot, info)
+        }
+    }
+
+    private func reorderableCard(_ spot: Spot, _ info: CardInfo, _ key: SectionKey, _ ids: [String]) -> some View {
+        ReorderableCard(section: key, id: spot.id, order: ids,
+                        onMove: { transform in model.reorder(key, visible: ids, transform) }) {
+            Button { select(spot) } label: { SpotCard(info: info) }
+                .buttonStyle(.plain)
+                .favoriteContextMenu(spot)
+        }
+    }
+
+    /// Section title, with a small "Reset" when the user has rearranged it.
+    private func sectionHeader(_ title: String, reset key: SectionKey?) -> some View {
+        HStack(alignment: .firstTextBaseline) {
+            Text(title.uppercased())
+                .font(.system(size: 11.5, weight: .bold)).tracking(0.7)
+                .foregroundStyle(Theme.cream.opacity(0.8))
+            Spacer()
+            if let key {
+                Button("Reset") { withAnimation(.snappy) { model.resetOrder(key) } }
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Theme.orange)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Reset \(title) order")
+            }
+        }
+        .padding(.horizontal, 4).padding(.top, 16).padding(.bottom, 7)
     }
 
     /// Favorites across all categories, in the user's order (venues show their hall as context).
@@ -237,15 +275,11 @@ struct NowView: View {
     private func favoritesSection(_ engine: EstimateEngine) -> some View {
         let favorites = model.favoriteSpots
         if !favorites.isEmpty {
-            Text("FAVORITES")
-                .font(.system(size: 11.5, weight: .bold)).tracking(0.7)
-                .foregroundStyle(Theme.cream.opacity(0.8))
-                .padding(.horizontal, 4).padding(.top, 16).padding(.bottom, 7)
+            let ids = favorites.map(\.id)
+            sectionHeader("Favorites", reset: nil)
             VStack(spacing: 8) {
                 ForEach(favorites) { spot in
-                    Button { select(spot) } label: { SpotCard(info: favoriteInfo(spot, engine)) }
-                        .buttonStyle(.plain)
-                        .favoriteContextMenu(spot)
+                    reorderableCard(spot, favoriteInfo(spot, engine), .favorites, ids)
                 }
             }
         }

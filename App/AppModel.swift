@@ -32,6 +32,9 @@ final class AppModel {
     private let favoritesStore: FavoritesStore
     /// Favorite spot ids in the user's order (mirrors FavoritesStore for observation).
     private(set) var favoriteIds: [String] = []
+    private let sectionOrderStore: SectionOrderStore
+    /// Custom section orders by SectionKey raw value (mirrors SectionOrderStore for observation).
+    private(set) var sectionOrders: [String: [String]] = [:]
 
     /// "See what's near you first" card: "Not now" hides it until this date.
     private var locationCardSnoozedUntil: Date
@@ -42,6 +45,7 @@ final class AppModel {
         cache = SnapshotCache(directory: caches.appendingPathComponent("HokieQueue", isDirectory: true))
         lastViewStore = LastViewStore(defaults: defaults)
         favoritesStore = FavoritesStore(defaults: defaults)
+        sectionOrderStore = SectionOrderStore(defaults: defaults)
         timerController = defaults === UserDefaults.standard ? .shared : LineTimerController(defaults: defaults)
         api = AppConfig.makeAPI()
         locationCardSnoozedUntil = defaults.object(forKey: Self.locationCardKey) as? Date ?? .distantPast
@@ -53,8 +57,18 @@ final class AppModel {
         if let raw = ProcessInfo.processInfo.environment["HQ_FAVORITES"] {
             favoritesStore.set(raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
         }
+        // HQ_SECTION_ORDER=all-you-can-eat:owens,d2[;gyms:mccomas,...]: seed custom section orders.
+        if let raw = ProcessInfo.processInfo.environment["HQ_SECTION_ORDER"] {
+            for part in raw.split(separator: ";") {
+                let kv = part.split(separator: ":", maxSplits: 1).map(String.init)
+                guard kv.count == 2, let key = SectionKey(rawValue: kv[0]) else { continue }
+                let ids = kv[1].split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+                if key == .favorites { favoritesStore.set(ids) } else { sectionOrderStore.set(ids, for: key) }
+            }
+        }
         #endif
         favoriteIds = favoritesStore.ids
+        sectionOrders = sectionOrderStore.all
         locationHintDismissed = defaults.bool(forKey: Self.locationHintKey)
         // A Live Activity button finished/cancelled the timer (the intent runs in this process).
         NotificationCenter.default.addObserver(forName: LineTimerController.didChange, object: nil, queue: .main) { [weak self] note in
@@ -203,6 +217,31 @@ final class AppModel {
     var favoriteSpots: [Spot] {
         guard let spots = snapshot?.spots else { return [] }
         return favoriteIds.compactMap { id in spots.first { $0.id == id && $0.active } }
+    }
+
+    // MARK: Section order (drag to reorder within a Now section)
+
+    func savedOrder(_ section: SectionKey) -> [String]? { sectionOrders[section.rawValue] }
+
+    /// Applies `transform` to `visible` (the section's ids as shown) and saves the complete result. Favorites
+    /// reorder FavoritesStore (favorites not shown, e.g. inactive spots, go after). Drag-and-drop and the
+    /// VoiceOver "Move up/down" actions both go through here.
+    func reorder(_ section: SectionKey, visible: [String], _ transform: ([String]) -> [String]) {
+        let new = transform(visible)
+        guard new != visible else { return }   // a no-op move doesn't create a custom order
+        if section == .favorites {
+            favoritesStore.set(new + favoriteIds.filter { !visible.contains($0) })
+            favoriteIds = favoritesStore.ids
+        } else {
+            sectionOrderStore.set(new, for: section)
+            sectionOrders = sectionOrderStore.all
+        }
+    }
+
+    /// Back to the default (nearby / sort order).
+    func resetOrder(_ section: SectionKey) {
+        sectionOrderStore.reset(section)
+        sectionOrders = sectionOrderStore.all
     }
 
     // MARK: Line timer
