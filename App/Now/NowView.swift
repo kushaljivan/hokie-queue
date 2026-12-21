@@ -123,6 +123,7 @@ struct NowView: View {
                         onFinished: { withAnimation(.easeInOut(duration: 0.3)) { feedbackCard = nil } })
                         .transition(.opacity.combined(with: .move(edge: .top)))
                 }
+                favoritesSection(engine)
                 switch selected {
                 case .dining:
                     section("Grab & go", top.filter { $0.category == .dining && ($0.isHall || $0.display == .minutes) }, engine)
@@ -211,9 +212,36 @@ struct NowView: View {
                                     all: model.snapshot?.spots ?? []), id: \.0.id) { spot, info in
                     Button { select(spot) } label: { SpotCard(info: info) }
                         .buttonStyle(.plain)
+                        .favoriteContextMenu(spot)
                 }
             }
         }
+    }
+
+    /// Favorites across all categories, in the user's order (venues show their hall as context).
+    @ViewBuilder
+    private func favoritesSection(_ engine: EstimateEngine) -> some View {
+        let favorites = model.favoriteSpots
+        if !favorites.isEmpty {
+            Text("FAVORITES")
+                .font(.system(size: 11.5, weight: .bold)).tracking(0.7)
+                .foregroundStyle(Theme.cream.opacity(0.8))
+                .padding(.horizontal, 4).padding(.top, 16).padding(.bottom, 7)
+            VStack(spacing: 8) {
+                ForEach(favorites) { spot in
+                    Button { select(spot) } label: { SpotCard(info: favoriteInfo(spot, engine)) }
+                        .buttonStyle(.plain)
+                        .favoriteContextMenu(spot)
+                }
+            }
+        }
+    }
+
+    private func favoriteInfo(_ spot: Spot, _ engine: EstimateEngine) -> CardInfo {
+        var info = CardInfo.make(spot, engine: engine, now: model.now)
+        if let hall = model.hallName(forSpot: spot.id) { info.subtitle = hall }
+        info.walk = model.walkCaption(for: spot)
+        return info
     }
 }
 

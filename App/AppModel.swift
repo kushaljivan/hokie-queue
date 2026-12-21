@@ -29,6 +29,10 @@ final class AppModel {
     let location = LocationService()
     /// "You're at" cards closed with "×" (spot ids + time in UserDefaults): hidden until >150 m away or 2 h.
     private var shortcutDismissals: ShortcutDismissals
+    private let favoritesStore: FavoritesStore
+    /// Favorite spot ids in the user's order (mirrors FavoritesStore for observation).
+    private(set) var favoriteIds: [String] = []
+
     /// "See what's near you first" card: "Not now" hides it until this date.
     private var locationCardSnoozedUntil: Date
 
@@ -37,12 +41,20 @@ final class AppModel {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         cache = SnapshotCache(directory: caches.appendingPathComponent("HokieQueue", isDirectory: true))
         lastViewStore = LastViewStore(defaults: defaults)
+        favoritesStore = FavoritesStore(defaults: defaults)
         timerController = defaults === UserDefaults.standard ? .shared : LineTimerController(defaults: defaults)
         api = AppConfig.makeAPI()
         locationCardSnoozedUntil = defaults.object(forKey: Self.locationCardKey) as? Date ?? .distantPast
         shortcutDismissals = defaults.data(forKey: Self.shortcutDismissalsKey)
             .flatMap { try? JSONDecoder().decode(ShortcutDismissals.self, from: $0) } ?? ShortcutDismissals()
         activeTimer = timerController.current(at: liveNow())
+        #if DEBUG
+        // HQ_FAVORITES=id1,id2: seed favorites (screenshots / checks).
+        if let raw = ProcessInfo.processInfo.environment["HQ_FAVORITES"] {
+            favoritesStore.set(raw.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) })
+        }
+        #endif
+        favoriteIds = favoritesStore.ids
         // A Live Activity button finished/cancelled the timer (the intent runs in this process).
         NotificationCenter.default.addObserver(forName: LineTimerController.didChange, object: nil, queue: .main) { [weak self] note in
             let minutes = note.userInfo?["minutes"] as? Int
@@ -174,6 +186,21 @@ final class AppModel {
         let sub = FeedbackSubmission(spotId: v.spotId, installId: installId, shownValue: v.shownValue,
                                      weekday: v.weekday, slotStart: v.slotStart, answer: a)
         try? await api.submit(sub)
+    }
+
+    // MARK: Favorites
+
+    func isFavorite(_ spot: Spot) -> Bool { favoriteIds.contains(spot.id) }
+
+    func toggleFavorite(_ spot: Spot) {
+        favoritesStore.toggle(spot.id)
+        favoriteIds = favoritesStore.ids
+    }
+
+    /// Favorited spots that still exist and are active, in the user's order.
+    var favoriteSpots: [Spot] {
+        guard let spots = snapshot?.spots else { return [] }
+        return favoriteIds.compactMap { id in spots.first { $0.id == id && $0.active } }
     }
 
     // MARK: Line timer

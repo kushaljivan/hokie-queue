@@ -49,17 +49,28 @@ struct SpotDetailView: View {
     }
 
     private func header(hall: Spot?) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            if let hall {
-                Text(hall.name.uppercased())
-                    .font(.system(size: 12, weight: .bold)).tracking(0.8)
-                    .foregroundStyle(Theme.cream.opacity(0.65))
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
+                if let hall {
+                    Text(hall.name.uppercased())
+                        .font(.system(size: 12, weight: .bold)).tracking(0.8)
+                        .foregroundStyle(Theme.cream.opacity(0.65))
+                }
+                Text(spot.name)
+                    .font(Theme.display(30, relativeTo: .largeTitle))
+                    .foregroundStyle(Theme.cream)
             }
-            Text(spot.name)
-                .font(Theme.display(30, relativeTo: .largeTitle))
-                .foregroundStyle(Theme.cream)
+            Spacer(minLength: 8)
+            headerButtons
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var headerButtons: some View {
+        HStack(spacing: 0) {
+            FavoriteButton(spot: spot)
+        }
+        .padding(.top, -6).padding(.trailing, -10)
     }
 
     private func readingCard(_ r: WaitReading, level: WaitLevel?, isOpen: Bool, source: ReadingSource) -> some View {

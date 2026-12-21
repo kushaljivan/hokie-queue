@@ -20,6 +20,7 @@ struct HallView: View {
                         ForEach(NowView.sorted(engine.venues(of: hall.id), engine: engine, now: model.now), id: \.0.id) { spot, info in
                             Button { onSelect(spot) } label: { SpotCard(info: info) }
                                 .buttonStyle(.plain)
+                                .favoriteContextMenu(spot)
                         }
                     }
                     .padding(.horizontal, 16).padding(.top, 8)
@@ -33,6 +34,7 @@ struct HallView: View {
         }
         .navigationTitle(hall.name)
         .navigationBarTitleDisplayMode(.large)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { FavoriteButton(spot: hall) } }
     }
 }
 
