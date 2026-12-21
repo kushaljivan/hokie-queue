@@ -15,6 +15,7 @@ targets:
         excludes: [PrivacyInfo.xcprivacy]
       - path: App/PrivacyInfo.xcprivacy
         buildPhase: resources
+      - path: Shared
     configFiles:
       Debug: Secrets.xcconfig
       Release: Secrets.xcconfig
@@ -31,9 +32,15 @@ targets:
         UIUserInterfaceStyle: Dark
         ITSAppUsesNonExemptEncryption: false
         UIAppFonts: [FrauncesHQ-SemiBold.ttf, FrauncesHQ-ExtraBold.ttf]
+        NSSupportsLiveActivities: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.kushaljivan.hokiequeue
+            CFBundleURLSchemes: [hokiequeue]
     dependencies:
       - package: Core
         product: HokieQueueCore
+      - target: HokieQueueWidgets
+        embed: true
     settings:
       base:
         # TODO(Kushal): confirm/change the bundle id before App Store submission.
@@ -46,6 +53,47 @@ targets:
         DEVELOPMENT_TEAM: 9C58S7Y8YB
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
+  HokieQueueWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Shared
+      # Reused from the app: colors/fonts and the card badge logic (CardInfo).
+      - path: App/Theme.swift
+      - path: App/Now/SpotCard.swift
+      - path: App/Fonts/FrauncesHQ-SemiBold.ttf
+        buildPhase: resources
+      - path: App/Fonts/FrauncesHQ-ExtraBold.ttf
+        buildPhase: resources
+    configFiles:
+      Debug: Secrets.xcconfig
+      Release: Secrets.xcconfig
+    info:
+      path: Widgets/Info.plist
+      properties:
+        CFBundleDisplayName: Hokie Queue
+        SUPABASE_URL: $(SUPABASE_URL)
+        SUPABASE_ANON_KEY: $(SUPABASE_ANON_KEY)
+        UIAppFonts: [FrauncesHQ-SemiBold.ttf, FrauncesHQ-ExtraBold.ttf]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    dependencies:
+      - package: Core
+        product: HokieQueueCore
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.kushaljivan.hokiequeue.widgets
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "6.0"
+        GENERATE_INFOPLIST_FILE: NO
+        CODE_SIGN_STYLE: Automatic
+        DEVELOPMENT_TEAM: 9C58S7Y8YB
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        SKIP_INSTALL: YES
 schemes:
   HokieQueue:
     build:

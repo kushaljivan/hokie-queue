@@ -21,7 +21,7 @@ final class AppModel {
     private let api: QueueAPI?
     private let cache: SnapshotCache
     private let lastViewStore: LastViewStore
-    private let timerStore: LineTimerStore
+    private let timerController: LineTimerController
     private let defaults: UserDefaults
     private var feedbackChecked = false
 
@@ -30,28 +30,30 @@ final class AppModel {
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
         cache = SnapshotCache(directory: caches.appendingPathComponent("HokieQueue", isDirectory: true))
         lastViewStore = LastViewStore(defaults: defaults)
-        timerStore = LineTimerStore(defaults: defaults)
-        let info = Bundle.main.infoDictionary
-        if let urlString = info?["SUPABASE_URL"] as? String, let url = URL(string: urlString),
-           let key = info?["SUPABASE_ANON_KEY"] as? String, !key.isEmpty {
-            api = QueueAPI(config: SupabaseConfig(url: url, anonKey: key))
-        } else {
-            api = nil
+        timerController = defaults === UserDefaults.standard ? .shared : LineTimerController(defaults: defaults)
+        api = AppConfig.makeAPI()
+        activeTimer = timerController.current(at: liveNow())
+        // A Live Activity button finished/cancelled the timer (the intent runs in this process).
+        NotificationCenter.default.addObserver(forName: LineTimerController.didChange, object: nil, queue: .main) { [weak self] note in
+            let minutes = note.userInfo?["minutes"] as? Int
+            let spotId = note.userInfo?["spotId"] as? String
+            MainActor.assumeIsolated { self?.timerChangedElsewhere(minutes: minutes, spotId: spotId) }
         }
-        activeTimer = timerStore.load(at: liveNow())
     }
 
     #if DEBUG
-    private static let fakeNow: Date? = ProcessInfo.processInfo.environment["HQ_FAKE_NOW"]
+    nonisolated private static let fakeNow: Date? = ProcessInfo.processInfo.environment["HQ_FAKE_NOW"]
         .flatMap { ISO8601DateFormatter().date(from: $0) }
-    private static let launchedAt = Date()
+    nonisolated private static let launchedAt = Date()
     #endif
 
     /// Running wall-clock time for line timers. With DEBUG HQ_FAKE_NOW it ticks forward from the fake
     /// moment (the `now` clock stays pinned), so a seeded timer counts up in screenshots.
-    func liveNow(_ real: Date = Date()) -> Date {
+    func liveNow(_ real: Date = Date()) -> Date { Self.liveNow(real) }
+
+    nonisolated static func liveNow(_ real: Date = Date()) -> Date {
         #if DEBUG
-        if let f = Self.fakeNow { return f.addingTimeInterval(real.timeIntervalSince(Self.launchedAt)) }
+        if let f = fakeNow { return f.addingTimeInterval(real.timeIntervalSince(launchedAt)) }
         #endif
         return real
     }
@@ -78,11 +80,16 @@ final class AppModel {
         seedDebugLastView()
         seedDebugTimer()
         #endif
+        refreshTimer()
         if let t = activeTimer, t.isExpired(at: liveNow()) { cancelTimer() }   // forgotten while backgrounded
+        syncLiveActivity()
         evaluateFeedbackOncePerForeground()
         let ok = await fetch()
         #if DEBUG
         if ok { seedDebugTimer() }
+        #endif
+        if ok { syncLiveActivity() }
+        #if DEBUG
         if ok, pendingFeedback == nil, seedDebugLastView() { feedbackChecked = false; evaluateFeedbackOncePerForeground() }
         #else
         _ = ok
@@ -164,28 +171,40 @@ final class AppModel {
 
     func spot(id: String) -> Spot? { snapshot?.spots.first { $0.id == id } }
 
-    /// Starts timing `spot`, replacing any running timer (the view confirms that first).
+    /// Starts timing `spot`, replacing any running timer (the view confirms that first), with a Live Activity.
     func startTimer(spot: Spot) {
         guard let engine, let t = engine.lineTimer(for: spot.id, at: liveNow()) else { return }
-        timerStore.save(t)
+        timerController.start(t, attributes: activityAttributes(for: t), realStart: realStart(of: t))
         activeTimer = t
         timerThanks = nil
     }
 
     func cancelTimer() {
-        timerStore.clear()
+        timerController.cancel()
         activeTimer = nil
     }
 
     /// "I'm at the front": submit in the background if the wait is plausible (20 s ... 3 h), else drop silently.
     func finishTimer() {
-        guard let t = activeTimer else { return }
-        cancelTimer()
-        guard let sub = t.submission(at: liveNow(), installID: installId) else { return }
-        // They gave better data than a feedback card could: don't ask about this spot.
-        if let c = lastViewStore.current, c.spotId == t.spotId { lastViewStore.markPrompted() }
-        if pendingFeedback?.spotId == t.spotId { pendingFeedback = nil }
-        let minutes = max(1, Int((Double(sub.waitSeconds) / 60).rounded()))
+        guard activeTimer != nil else { return }
+        activeTimer = nil
+        guard let logged = timerController.finish(at: liveNow()) else { return }
+        showLogged(minutes: logged.minutes, spotId: logged.spotId)
+    }
+
+    /// Reloads the timer from the store (a Live Activity button may have changed it).
+    func refreshTimer() {
+        let stored = timerController.current(at: liveNow())
+        if stored != activeTimer { activeTimer = stored }
+    }
+
+    private func timerChangedElsewhere(minutes: Int?, spotId: String?) {
+        refreshTimer()
+        if let minutes, let spotId { showLogged(minutes: minutes, spotId: spotId) }
+    }
+
+    private func showLogged(minutes: Int, spotId: String) {
+        if pendingFeedback?.spotId == spotId { pendingFeedback = nil }
         timerThanks = "Thanks! Logged \(minutes) min"
         timingsLogged += 1
         let n = timingsLogged
@@ -193,15 +212,38 @@ final class AppModel {
             try? await Task.sleep(for: .seconds(2))
             if let self, self.timingsLogged == n { self.timerThanks = nil }
         }
-        guard let api else { return }
-        Task {
-            do { try await api.submit(sub) } catch {
-                #if DEBUG
-                Logger(subsystem: "HokieQueue", category: "timer").error("timing submit failed: \(String(describing: error))")
-                #endif
-            }
-        }
     }
+
+    /// Wall-clock start for the Live Activity's count-up (differs from `startedAt` only under DEBUG HQ_FAKE_NOW).
+    private func realStart(of t: LineTimer) -> Date { Date().addingTimeInterval(-t.elapsed(at: liveNow())) }
+
+    private func activityAttributes(for t: LineTimer) -> LineTimerAttributes {
+        LineTimerAttributes(spotId: t.spotId, spotName: spot(id: t.spotId)?.name ?? "your line",
+                            hallName: hallName(forSpot: t.spotId), shownValue: t.shownValue)
+    }
+
+    /// Stored timer without a Live Activity: start one; activity without a timer: end it.
+    /// Needs a snapshot for the spot name, so it waits for the cache or the first fetch.
+    private func syncLiveActivity() {
+        guard let t = activeTimer else { LineTimerActivity.sync(timer: nil, attributes: nil, realStart: nil); return }
+        guard snapshot != nil else { return }
+        var force = false
+        #if DEBUG
+        // HQ_START_ACTIVITY=1: (re)start the activity for the seeded timer once per launch, for screenshots.
+        if ProcessInfo.processInfo.environment["HQ_START_ACTIVITY"] == "1", !Self.activityForced {
+            Self.activityForced = true
+            force = true
+        }
+        #endif
+        LineTimerActivity.sync(timer: t, attributes: activityAttributes(for: t), realStart: realStart(of: t), force: force)
+    }
+
+    #if DEBUG
+    private static var activityForced = false
+    #endif
+
+    /// Spot requested by a `hokiequeue://spot/<id>` link; NowView opens it and clears this.
+    var openSpotRequest: String?
 
     #if DEBUG
     /// HQ_TIMER_SPOT=<spot id> [HQ_TIMER_AGO=<seconds>]: a timer started that long ago (default 0), once per launch.
@@ -213,7 +255,7 @@ final class AppModel {
         let start = liveNow().addingTimeInterval(-ago)
         guard let t = engine.lineTimer(for: id, at: start) else { return }
         Self.timerSeeded = true
-        timerStore.save(t)
+        timerController.store.save(t)
         activeTimer = t
     }
 

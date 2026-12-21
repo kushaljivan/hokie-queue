@@ -55,7 +55,17 @@ struct NowView: View {
             #if DEBUG
             .task(id: model.snapshot != nil) { applyDebugLaunchOverrides() }
             #endif
+            .onChange(of: model.openSpotRequest, initial: true) { openRequestedSpot() }
+            .onChange(of: model.snapshot != nil) { openRequestedSpot() }
         }
+    }
+
+    /// A widget / Live Activity link asked for a spot: open it the way HQ_SPOT does (replace the path).
+    private func openRequestedSpot() {
+        guard let id = model.openSpotRequest, let spot = model.spot(id: id) else { return }
+        model.openSpotRequest = nil
+        path = []
+        select(spot)
     }
 
     #if DEBUG

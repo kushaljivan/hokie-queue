@@ -37,9 +37,12 @@ struct HokieQueueApp: App {
             if phase == .background {
                 wasBackgrounded = true
                 model.markBackgrounded()
-            } else if phase == .active, wasBackgrounded {
-                wasBackgrounded = false
-                Task { await model.onForeground() }
+            } else if phase == .active {
+                model.refreshTimer()   // a Live Activity button may have finished/cancelled it
+                if wasBackgrounded {
+                    wasBackgrounded = false
+                    Task { await model.onForeground() }
+                }
             }
         }
     }
@@ -61,6 +64,18 @@ struct RootView: View {
     }()
 
     var body: some View {
+        #if DEBUG
+        if let page = ProcessInfo.processInfo.environment["HQ_WIDGET_GALLERY"] {
+            WidgetGalleryView(page: Int(page) ?? 1)
+        } else {
+            tabs
+        }
+        #else
+        tabs
+        #endif
+    }
+
+    private var tabs: some View {
         TabView(selection: $tab) {
             NowView().tabItem { Label("Now", systemImage: "clock") }.tag(0)
             MapTabView().tabItem { Label("Map", systemImage: "map") }.tag(1)
@@ -69,6 +84,20 @@ struct RootView: View {
         .tint(Theme.orange)
         .onReceive(timer) { _ in if scenePhase == .active { model.tick() } }
         .sensoryFeedback(.success, trigger: model.timingsLogged)
+        .onOpenURL(perform: open)
+        #if DEBUG
+        .task {
+            // HQ_DEEPLINK=hokiequeue://spot/<id>: same path as a widget tap (screenshots / checks).
+            if let s = ProcessInfo.processInfo.environment["HQ_DEEPLINK"], let url = URL(string: s) { open(url) }
+        }
+        #endif
+    }
+
+    /// hokiequeue://spot/<id> from a widget or the Live Activity: Now tab, then that spot.
+    private func open(_ url: URL) {
+        guard let id = DeepLink.spotId(from: url) else { return }
+        tab = 0
+        model.openSpotRequest = id
     }
 }
 

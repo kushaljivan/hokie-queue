@@ -10,3 +10,4 @@ supabase/.temp/
 xcuserdata/
 *.xcworkspace/xcuserdata/
 App/Info.plist
+Widgets/Info.plist
