@@ -5,6 +5,7 @@ import HokieQueueCore
 /// place. Cards from other sections are rejected (the payload names its section). VoiceOver gets
 /// "Move up" / "Move down" actions that go through the same `onMove`.
 struct ReorderableCard<Content: View>: View {
+    @Environment(AppModel.self) private var model
     let section: SectionKey
     let id: String
     /// Ids of the section as shown, used to reject foreign drops.
@@ -13,11 +14,17 @@ struct ReorderableCard<Content: View>: View {
     let onMove: (([String]) -> [String]) -> Void
     @ViewBuilder let content: Content
 
-    @State private var targeted = false
+    @State private var hovering = false
     @State private var drops = 0
 
+    /// Hovered by a card this one accepts (never by a card from another section).
+    private var targeted: Bool {
+        hovering && SectionOrder.acceptedId(model.draggingPayload, section: section, target: id, order: order) != nil
+    }
+
     var body: some View {
-        content
+        let payload = SectionOrder.payload(section: section, id: id)
+        return content
             .overlay {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .strokeBorder(Theme.orange, lineWidth: 2)
@@ -25,14 +32,19 @@ struct ReorderableCard<Content: View>: View {
             }
             .scaleEffect(targeted ? 1.02 : 1)
             .animation(.snappy(duration: 0.2), value: targeted)
-            .draggable(SectionOrder.payload(section: section, id: id))
+            // onDrag (not .draggable) so the payload is known when the drag starts.
+            .onDrag {
+                model.draggingPayload = payload
+                return NSItemProvider(object: payload as NSString)
+            }
             .dropDestination(for: String.self) { items, _ in
-                guard let payload = items.first, let moved = SectionOrder.spotId(in: payload, for: section),
-                      moved != id, order.contains(moved) else { return false }
+                model.draggingPayload = nil
+                guard let moved = SectionOrder.acceptedId(items.first, section: section, target: id, order: order)
+                else { return false }
                 withAnimation(.snappy) { onMove { SectionOrder.moving(moved, onto: id, in: $0) } }
                 drops += 1
                 return true
-            } isTargeted: { targeted = $0 }
+            } isTargeted: { hovering = $0 }
             .sensoryFeedback(.impact(weight: .light), trigger: drops)
             .accessibilityAction(named: "Move up") {
                 withAnimation(.snappy) { onMove { SectionOrder.movingUp(id, in: $0) } }

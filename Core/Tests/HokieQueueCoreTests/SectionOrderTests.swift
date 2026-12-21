@@ -149,3 +149,16 @@ private let byOrder = SectionOrder.bySortOrder
 @Test func test_section_keys() {
     #expect(SectionKey.allCases.map(\.rawValue) == ["grab-and-go", "all-you-can-eat", "gyms", "nightlife", "favorites"])
 }
+
+@Test func test_accepted_drop_only_from_same_section_onto_another_card() {
+    let order = ["owens", "d2"]
+    let p = SectionOrder.payload(section: .allYouCanEat, id: "owens")
+    #expect(SectionOrder.acceptedId(p, section: .allYouCanEat, target: "d2", order: order) == "owens")
+    #expect(SectionOrder.acceptedId(p, section: .allYouCanEat, target: "owens", order: order) == nil)  // itself
+    #expect(SectionOrder.acceptedId(p, section: .favorites, target: "d2", order: order) == nil)        // other section
+    let favOwens = SectionOrder.payload(section: .favorites, id: "owens")
+    #expect(SectionOrder.acceptedId(favOwens, section: .allYouCanEat, target: "d2", order: order) == nil)
+    let stale = SectionOrder.payload(section: .allYouCanEat, id: "gone")
+    #expect(SectionOrder.acceptedId(stale, section: .allYouCanEat, target: "d2", order: order) == nil)
+    #expect(SectionOrder.acceptedId(nil, section: .allYouCanEat, target: "d2", order: order) == nil)
+}

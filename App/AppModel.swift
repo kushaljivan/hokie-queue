@@ -223,6 +223,10 @@ final class AppModel {
 
     func savedOrder(_ section: SectionKey) -> [String]? { sectionOrders[section.rawValue] }
 
+    /// Payload of the card being dragged (set when a drag starts, cleared on drop), so only cards of the
+    /// same section show the drop indicator. Memory only.
+    var draggingPayload: String?
+
     /// Applies `transform` to `visible` (the section's ids as shown) and saves the complete result. Favorites
     /// reorder FavoritesStore (favorites not shown, e.g. inactive spots, go after). Drag-and-drop and the
     /// VoiceOver "Move up/down" actions both go through here.

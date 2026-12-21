@@ -100,6 +100,13 @@ public enum SectionOrder {
         let id = String(payload.dropFirst(prefix.count))
         return id.isEmpty ? nil : id
     }
+
+    /// The dragged spot id if `payload` may drop on `target`: same section, another card that is shown
+    /// (`order`). Used both to accept the drop and to decide whether to show the drop indicator.
+    public static func acceptedId(_ payload: String?, section: SectionKey, target: String, order: [String]) -> String? {
+        guard let payload, let id = spotId(in: payload, for: section), id != target, order.contains(id) else { return nil }
+        return id
+    }
 }
 
 /// Saved custom orders by section (spot ids). UserDefaults key "sectionOrder" ([String: [String]]).
