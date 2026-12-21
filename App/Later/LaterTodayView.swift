@@ -17,7 +17,9 @@ struct LaterTodayView: View {
                     }
                 }
                 .contentMargins(.bottom, Theme.tabBarClearance, for: .scrollContent)
+                #if DEBUG
                 .defaultScrollAnchor(ProcessInfo.processInfo.environment["HQ_SCROLL_BOTTOM"] == "1" ? .bottom : .top)
+                #endif
             }
             .navigationTitle("Later today")
         }
