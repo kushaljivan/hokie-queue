@@ -113,7 +113,7 @@ struct WaitsWidget: Widget {
             WaitsEntryView(entry: entry)
         }
         .configurationDisplayName("Wait times")
-        .description("Line waits at your spots, right on your Home Screen.")
+        .description("Wait times at your spots, right on your Home Screen.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge,
                             .accessoryRectangular, .accessoryInline, .accessoryCircular])
     }

@@ -17,12 +17,12 @@
 - Every day/time calculation uses `TimeZone(identifier: "America/New_York")`, never the device time zone.
 - Weekday numbering everywhere (DB and Swift): 1 = Sunday … 7 = Saturday (matches `Calendar.component(.weekday)`).
 - Times are stored as minutes after midnight of the *service day*. Values ≥ 1440 mean after midnight (Friday 1500 = Saturday 1:00 AM, still Friday's service day). Slots are 15 minutes: `slot_start % 15 == 0`.
-- "Wait" = minutes standing in line. Minutes values are shown as `~N min`, and `0` is shown as "No line".
+- "Wait" = total minutes from joining the line (or ordering at the counter) until food is in hand; bars: until inside. Minutes values are shown as `~N min`, and `0` is shown as "No line".
 - Busyness values: 0 = Not busy, 1 = Moderate, 2 = Busy.
 - Gym readings older than 20 minutes are stale and must never be shown as live.
 - Feedback prompt only if the last viewed spot was viewed within 12 hours, at most once per app open, never twice for the same view. Buttons are "Shorter / About right / Longer" for minutes, "Less busy / About right / Busier" for busyness, and live occupancy spots never prompt.
 - Palette (exact): maroon `#861F41`, deep-maroon gradient `#5A1330 → #3D0D22 → #2A0A18`, orange `#E5751F`, cream card `#FBF6EE`, card secondary text `#7A6C60`. Wait colors: short text `#3F7A45` on `#E2EFDC`, medium `#A86410` on `#FDE9C9`, long `#C0391B` on `#FBD9CC`. Dark maroon always: the app does not switch to a light theme.
-- Wait thresholds (minutes): dining short ≤ 5, long ≥ 12. Nightlife short ≤ 5, long ≥ 20. Gyms (%) short < 40, long ≥ 75. Busyness 0/1/2 maps to short/medium/long.
+- Wait thresholds (minutes): dining short ≤ 7, long ≥ 15. Nightlife short ≤ 5, long ≥ 20. Gyms (%) short < 40, long ≥ 75. Busyness 0/1/2 maps to short/medium/long.
 - The app's About screen and the App Store listing say "Not affiliated with Virginia Tech." No VT logos.
 - Secrets never go in git. The Supabase anon key is client-safe but lives in a gitignored `Secrets.xcconfig`, and the service-role key never leaves Supabase.
 
@@ -169,7 +169,7 @@ Rules: open = a candidate `ServiceTime` falls in `[opensMin, closesMin)` of a pe
   - `test_busyness_spot`: d2 value 2 → `.busyness(.busy)`.
   - `test_gym_fresh_stale_missing`: reading 5 min old → `isStale == false`, 25 min old → `true`, and no reading → `.liveUnavailable`.
   - `test_curve_and_best_upcoming`: Burger 37 Tue with estimates 720 = 14, 735 = 9, 780 = 3, 795 = 3 at 12:10 → `curve` has all of Tuesday's estimate slots in order, and `bestUpcoming` is the 780 point.
-  - `WaitLevelTests`: dining 5 → short, 6 → medium, 12 → long; nightlife 19 → medium, 20 → long; gym 39 → short, 75 → long; `.closed`/`.noEstimate` → nil. Text: `.minutes(0).primaryText == "No line"`, `.minutes(14)` → `"~14"` / `"min"`.
+  - `WaitLevelTests`: dining 7 → short, 8 → medium, 14 → medium, 15 → long; nightlife 19 → medium, 20 → long; gym 39 → short, 75 → long; `.closed`/`.noEstimate` → nil. Text: `.minutes(0).primaryText == "No line"`, `.minutes(14)` → `"~14"` / `"min"`.
 - [ ] **Step 2:** `swift test`. Expected: FAIL.
 - [ ] **Step 3:** Implement. Index estimates in a dictionary keyed by `(spotId, weekday, slot, dayType)` in `init`.
 - [ ] **Step 4:** `swift test`. Expected: PASS.

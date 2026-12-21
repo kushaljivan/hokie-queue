@@ -31,7 +31,7 @@ public struct CurvePoint: Equatable, Sendable {
 
 public struct EstimateEngine: Sendable {
     static let staleAfter: TimeInterval = 20 * 60
-    /// A live timing is shown while its last line reached the front within this long.
+    /// A live timing is shown while its last timer finished within this long.
     public static let liveMaxAge: TimeInterval = 30 * 60
     /// Live timings this far "in the future" (clock skew) still count, as "just now".
     static let liveSkew: TimeInterval = 5 * 60
@@ -82,7 +82,7 @@ public struct EstimateEngine: Sendable {
         displayReading(for: spotId, at: now).reading
     }
 
-    /// A live timing wins for open `.minutes` spots when its last timer reached the front within 30 min.
+    /// A live timing wins for open `.minutes` spots when its last timer finished within 30 min.
     /// A lone sample far above the estimate (> max(3x, +20 min)) is ignored as an outlier.
     public func displayReading(for spotId: String, at now: Date) -> DisplayReading {
         let est = estimateReading(for: spotId, at: now)

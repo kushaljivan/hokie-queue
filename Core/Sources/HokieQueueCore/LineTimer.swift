@@ -1,6 +1,6 @@
 import Foundation
 
-/// A student timing their own wait ("I'm in line" ... "I'm at the front").
+/// A student timing their own wait ("Start timer" ... "I have my food" / "I'm inside" for bars).
 /// `weekday`/`slotStart` are the service-day slot of `startedAt`, derived like feedback's `LastView`
 /// (after-midnight bar time belongs to the previous day), so they are captured by the engine at start.
 public struct LineTimer: Codable, Equatable, Sendable {

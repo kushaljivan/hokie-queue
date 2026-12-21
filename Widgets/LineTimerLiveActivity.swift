@@ -46,7 +46,7 @@ struct LineTimerLiveActivity: Widget {
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                             Button(intent: FinishLineTimerIntent()) {
-                                Text("I'm at the front")
+                                Text(context.attributes.isBar ? "I'm inside" : "I have my food")
                                     .font(.system(size: 15, weight: .bold))
                                     .foregroundStyle(ActivityStyle.onOrange)
                                     .padding(.horizontal, 14).padding(.vertical, 10)

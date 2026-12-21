@@ -171,7 +171,7 @@ struct SpotDetailView: View {
             }
             .frame(height: 180)
             if !busy {
-                Text("Minutes in line").font(.system(size: 11)).foregroundStyle(Theme.cream.opacity(0.6))
+                Text(spot.category == .nightlife ? "Minutes in line" : "Minutes until you have your food").font(.system(size: 11)).foregroundStyle(Theme.cream.opacity(0.6))
             }
         }
         .padding(14)
@@ -202,7 +202,11 @@ struct SpotDetailView: View {
 
     private func methodNote(day: ServiceTime) -> String {
         if spot.display == .occupancy { return "Live from Rec Sports swipe data" }
-        return "Estimated from typical \(Self.weekdayName(day)) traffic + student feedback"
+        let what = spot.category == .nightlife
+            ? "Total wait: from joining the line until you're inside."
+            : "Total wait: from joining the line (or ordering at the counter) until your food is in hand."
+        if spot.display == .busyness { return "Estimated from typical \(Self.weekdayName(day)) traffic + student feedback" }
+        return "Estimated from typical \(Self.weekdayName(day)) traffic + student feedback. \(what)"
     }
 
     private func quietestNext(_ engine: EstimateEngine, now: Date, reading: WaitReading,

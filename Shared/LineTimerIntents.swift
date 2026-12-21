@@ -6,7 +6,7 @@ import Foundation
 // extension has a no-op `LineTimerIntentHandler` of its own.
 
 struct FinishLineTimerIntent: LiveActivityIntent {
-    static let title: LocalizedStringResource = "I'm at the front"
+    static let title: LocalizedStringResource = "I have my food"
     static let description = IntentDescription("Stops the line timer and logs your wait.")
     static let isDiscoverable = false
 

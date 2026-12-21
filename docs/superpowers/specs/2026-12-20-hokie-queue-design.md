@@ -65,7 +65,7 @@ Spots are data, not code: adding or hiding one is a dashboard edit.
 Dining is two levels: a **hall** (Squires, Turner Place, West End…) contains **venues** (Burger 37, etc.), and each venue has its own wait. On the Now tab a hall is one card showing a quick summary of its open venues (builder's call on exact form, e.g., "3 spots · 2–14 min" plus the shortest-wait venue). Tapping the hall opens a list of its venues with their waits; tapping a venue opens its detail. Halls with a single line (D2, Owens) and all non-dining spots are single spots with no sub-list. Map pins are per hall. Feedback, estimates and timings are always per venue.
 
 ### What "wait" means
-**Wait = time standing in line**, from joining the line until you reach the front (ordering counter, or the door for bars). Not food-prep time after ordering. This is what Kushal times, what the app's "how this number is made" copy says, and what students are judging when they answer the feedback question.
+**Wait = total wait**, from joining the line (or ordering at the counter) until you have your food in hand. For bars, from joining the line until you're inside. Many students order ahead (Grubhub), so "time in line" is ambiguous; the total is what they actually experience. This is what Kushal times, what the app's "how this number is made" copy says, and what students are judging when they answer the feedback question.
 
 ## Where the numbers come from
 
@@ -100,7 +100,7 @@ Everyone at VT is on the same weekly class schedule, so rushes repeat by day and
 - **Dark maroon background** (deep VT maroon, gradient toward near-black) all the time. The app does not switch to a light theme.
 - **Hokie orange** as the accent: selected category, selected tab, the feedback card.
 - **Cream cards** hold every spot, so names and numbers are always dark-on-light and readable at a glance.
-- **Wait colors:** soft green (short), gold (medium), coral-red (long). Kept distinct from maroon/orange so a long wait never blends into the brand. Thresholds per category are builder's call (e.g., dining short ≤5, long ≥12 min).
+- **Wait colors:** soft green (short), gold (medium), coral-red (long). Kept distinct from maroon/orange so a long wait never blends into the brand. Thresholds per category are builder's call (e.g., dining short ≤7, long ≥15 min).
 - Native iOS fonts (SF Pro), rounded cards, generous spacing. Smooth, subtle animations.
 
 ### Screens
@@ -130,7 +130,7 @@ Cross-platform frameworks (React Native, Flutter) were excluded: iPhone only, an
 - Look: dark maroon + orange accents + cream cards + green/gold/coral wait colors; tabs Now / Map / Later today.
 - Off-campus spots added post-launch through data only.
 - Dining halls contain individual venues, each with its own wait; tap a hall to see them.
-- "Wait" means time in line.
+- "Wait" means total wait: line to food in hand (bars: until inside).
 - Public App Store launch end of January 2027; build before Jan 17 return.
 
 ## Left to the builder

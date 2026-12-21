@@ -3,12 +3,15 @@ import Foundation
 @testable import HokieQueueCore
 
 @Test func test_dining_thresholds() {
-    #expect(WaitLevel.of(.minutes(5), category: .dining) == .short)
-    #expect(WaitLevel.of(.minutes(6), category: .dining) == .medium)
-    #expect(WaitLevel.of(.minutes(12), category: .dining) == .long)
+    #expect(WaitLevel.of(.minutes(7), category: .dining) == .short)
+    #expect(WaitLevel.of(.minutes(8), category: .dining) == .medium)
+    #expect(WaitLevel.of(.minutes(14), category: .dining) == .medium)
+    #expect(WaitLevel.of(.minutes(15), category: .dining) == .long)
 }
 
 @Test func test_nightlife_thresholds() {
+    #expect(WaitLevel.of(.minutes(5), category: .nightlife) == .short)
+    #expect(WaitLevel.of(.minutes(6), category: .nightlife) == .medium)
     #expect(WaitLevel.of(.minutes(19), category: .nightlife) == .medium)
     #expect(WaitLevel.of(.minutes(20), category: .nightlife) == .long)
 }

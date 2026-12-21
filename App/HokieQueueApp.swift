@@ -7,6 +7,7 @@ struct HokieQueueApp: App {
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
     @State private var wasBackgrounded = false
+    @State private var showSplash = true
 
     init() {
         let bar = UITabBarAppearance()
@@ -32,6 +33,9 @@ struct HokieQueueApp: App {
                 .preferredColorScheme(.dark)
                 .tint(Theme.orange)
                 .task { await model.onForeground() }
+                .overlay {
+                    if showSplash { LaunchSplash { showSplash = false } }
+                }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             // Location only while the app is open: start when active, stop when backgrounded.

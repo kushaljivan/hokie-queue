@@ -12,8 +12,8 @@ enum TimerFormat {
         return h > 0 ? String(format: "%d:%02d:%02d", h, m, sec) : String(format: "%02d:%02d", m, sec)
     }
 
-    /// "6 minutes 12 seconds in line".
-    static func spoken(_ elapsed: TimeInterval) -> String {
+    /// "6 minutes 12 seconds waiting" ("in line" for bars).
+    static func spoken(_ elapsed: TimeInterval, isBar: Bool = false) -> String {
         let s = max(0, Int(elapsed))
         let h = s / 3600, m = (s % 3600) / 60, sec = s % 60
         func unit(_ n: Int, _ w: String) -> String { "\(n) \(w)\(n == 1 ? "" : "s")" }
@@ -21,11 +21,11 @@ enum TimerFormat {
         if h > 0 { parts.append(unit(h, "hour")) }
         if h > 0 || m > 0 { parts.append(unit(m, "minute")) }
         parts.append(unit(sec, "second"))
-        return parts.joined(separator: " ") + " in line"
+        return parts.joined(separator: " ") + (isBar ? " in line" : " waiting")
     }
 }
 
-/// Spot detail: "I'm in line" button, the running timer card, or the brief thanks.
+/// Spot detail: "Start timer" button, the running timer card, or the brief thanks.
 struct LineTimerSection: View {
     @Environment(AppModel.self) private var model
     let spot: Spot
@@ -47,7 +47,7 @@ struct LineTimerSection: View {
             Button {
                 if model.activeTimer != nil { confirmReplace = true } else { start() }
             } label: {
-                Label("I'm in line", systemImage: "stopwatch")
+                Label("Start timer", systemImage: "stopwatch")
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(onOrange)
                     .frame(maxWidth: .infinity).padding(.vertical, 14)
@@ -55,7 +55,7 @@ struct LineTimerSection: View {
             }
             .buttonStyle(.plain)
             .accessibilityHint("Starts a timer for your wait at \(spot.name)")
-            Text("Time your wait to make Hokie Queue more accurate.")
+            Text(spot.category == .nightlife ? "Start when you join the line, stop when you're inside." : "Start when you join the line, stop when you have your food.")
                 .font(.system(size: 12.5))
                 .foregroundStyle(Theme.cream.opacity(0.7))
                 .frame(maxWidth: .infinity)
@@ -78,7 +78,7 @@ struct LineTimerSection: View {
     private func runningCard(_ t: LineTimer) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Label("In line", systemImage: "stopwatch")
+                Label(spot.category == .nightlife ? "In line" : "Waiting", systemImage: "stopwatch")
                     .font(.system(size: 12, weight: .bold)).textCase(.uppercase).tracking(0.8)
                     .foregroundStyle(Theme.cardSecondary)
                 Spacer()
@@ -97,7 +97,7 @@ struct LineTimerSection: View {
             Button {
                 withAnimation(.easeInOut(duration: 0.25)) { model.finishTimer() }
             } label: {
-                Text("I'm at the front")
+                Text(spot.category == .nightlife ? "I'm inside" : "I have my food")
                     .font(.system(size: 17, weight: .bold))
                     .foregroundStyle(onOrange)
                     .frame(maxWidth: .infinity).padding(.vertical, 13)
@@ -132,16 +132,18 @@ struct TimerBanner: View {
     var body: some View {
         if let t = model.activeTimer {
             let name = model.spot(id: t.spotId)?.name ?? "line"
+            let isBar = model.spot(id: t.spotId)?.category == .nightlife
+            let lead = isBar ? "In line" : "Waiting"
             HStack(spacing: 10) {
                 Button { if let s = model.spot(id: t.spotId) { onOpen(s) } } label: {
                     HStack(spacing: 8) {
                         Image(systemName: "stopwatch").font(.system(size: 15, weight: .bold))
                         TimelineView(.periodic(from: .now, by: 1)) { ctx in
                             let e = t.elapsed(at: model.liveNow(ctx.date))
-                            Text("In line at \(name) · \(TimerFormat.clock(e))")
+                            Text("\(lead) at \(name) · \(TimerFormat.clock(e))")
                                 .font(.system(size: 14, weight: .semibold).monospacedDigit())
                                 .lineLimit(1).minimumScaleFactor(0.8)
-                                .accessibilityLabel("In line at \(name), \(TimerFormat.spoken(e))")
+                                .accessibilityLabel("\(lead) at \(name), \(TimerFormat.spoken(e, isBar: isBar))")
                         }
                         Spacer(minLength: 0)
                     }
@@ -159,7 +161,7 @@ struct TimerBanner: View {
                         .background(Capsule().fill(onOrange))
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("I'm at the front")
+                .accessibilityLabel(isBar ? "I'm inside" : "I have my food")
             }
             .foregroundStyle(onOrange)
             .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 8)

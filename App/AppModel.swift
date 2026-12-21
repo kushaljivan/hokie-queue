@@ -224,7 +224,7 @@ final class AppModel {
         activeTimer = nil
     }
 
-    /// "I'm at the front": submit in the background if the wait is plausible (20 s ... 3 h), else drop silently.
+    /// "I have my food" / "I'm inside": submit in the background if the wait is plausible (20 s ... 3 h), else drop silently.
     func finishTimer() {
         guard activeTimer != nil else { return }
         activeTimer = nil
@@ -269,7 +269,8 @@ final class AppModel {
 
     private func activityAttributes(for t: LineTimer) -> LineTimerAttributes {
         LineTimerAttributes(spotId: t.spotId, spotName: spot(id: t.spotId)?.name ?? "your line",
-                            hallName: hallName(forSpot: t.spotId), shownValue: t.shownValue)
+                            hallName: hallName(forSpot: t.spotId), shownValue: t.shownValue,
+                            isBar: spot(id: t.spotId)?.category == .nightlife)
     }
 
     /// Stored timer without a Live Activity: start one; activity without a timer: end it.

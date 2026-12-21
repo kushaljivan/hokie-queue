@@ -14,6 +14,8 @@ struct AboutView: View {
                             .font(.headline).foregroundStyle(Theme.cream)
                         section("How the numbers are made",
                                 "Dining and nightlife waits are estimates built from typical patterns for each time of day, adjusted for game days. Gym numbers are live occupancy readings, and are labeled when they are out of date. Estimates are a guide, not a guarantee.")
+                        section("What a wait means",
+                                "Total wait: from joining the line (or ordering at the counter) until your food is in hand. For bars, until you're inside.")
                         section("Your answers",
                                 "Occasionally the app asks whether an estimate was right. Answers are sent with a random ID created on your device. There are no accounts and no personal information is collected.")
                         Link("Privacy policy", destination: Self.privacyURL)

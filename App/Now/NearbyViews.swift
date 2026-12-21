@@ -19,7 +19,7 @@ struct LocationPermissionCard: View {
                     .foregroundStyle(cardText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            Text("See what's closest, get one-tap line timing when you're at a spot, and walk times. Only used while the app is open; never saved or sent.")
+            Text("See what's closest, get one-tap timing when you're at a spot, and walk times. Only used while the app is open; never saved or sent.")
                 .font(.system(size: 13.5))
                 .foregroundStyle(Theme.cardSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -85,7 +85,7 @@ struct LocationOffHint: View {
     }
 }
 
-/// "You're at Squires Food Court" with one-tap chips that start the line timer.
+/// "You're at Squires Food Court" with one-tap chips that start the timer.
 struct NearbyShortcutCard: View {
     @Environment(AppModel.self) private var model
     let shortcut: Shortcut
@@ -115,7 +115,7 @@ struct NearbyShortcutCard: View {
             }
             if shortcut.isSingleStandalone, let only = shortcut.options.first {
                 Button { start(only.spot) } label: {
-                    Label("In line at \(only.spot.name)? Start timer", systemImage: "stopwatch")
+                    Label("\(only.spot.category == .nightlife ? "In line" : "Waiting") at \(only.spot.name)? Start timer", systemImage: "stopwatch")
                         .font(.system(size: 15, weight: .bold))
                         .foregroundStyle(onOrange)
                         .frame(maxWidth: .infinity).padding(.vertical, 11)
@@ -123,7 +123,7 @@ struct NearbyShortcutCard: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                Text("In line? Tap it to time your wait.")
+                Text(shortcut.options.contains { $0.spot.category == .nightlife } ? "In line? Tap to time it." : "Waiting for food? Tap to time it.")
                     .font(.system(size: 12.5))
                     .foregroundStyle(Theme.cardSecondary)
                     .padding(.top, -6)

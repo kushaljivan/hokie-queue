@@ -36,7 +36,7 @@ final class LineTimerController {
         LineTimerActivity.endAll(loggedMinutes: nil)
     }
 
-    /// "I'm at the front". Returns the logged minutes, or nil if nothing was logged (no timer, or the wait
+    /// "I have my food" / "I'm inside". Returns the logged minutes, or nil if nothing was logged (no timer, or the wait
     /// was outside 20 s ... 3 h). Submits in the background.
     @discardableResult
     func finish(at now: Date) -> (spotId: String, minutes: Int)? {

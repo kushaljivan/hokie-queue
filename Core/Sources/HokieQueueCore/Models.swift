@@ -66,7 +66,7 @@ public struct LiveTiming: Codable, Equatable, Sendable {
     /// Median wait of the recent timings, in minutes.
     public var waitMinutes: Int
     public var sampleCount: Int
-    /// When the most recent timer reached the front of the line.
+    /// When the most recent timer was finished (food in hand, or inside for bars).
     public var lastAt: Date
     public init(spotId: String, waitMinutes: Int, sampleCount: Int, lastAt: Date) {
         self.spotId = spotId; self.waitMinutes = waitMinutes; self.sampleCount = sampleCount; self.lastAt = lastAt

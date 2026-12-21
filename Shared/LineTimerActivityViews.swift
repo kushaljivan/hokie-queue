@@ -28,7 +28,7 @@ struct LineTimerLockScreenView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                Label("In line at \(attributes.spotName)", systemImage: "stopwatch")
+                Label("\(attributes.isBar ? "In line" : "Waiting") at \(attributes.spotName)", systemImage: "stopwatch")
                     .font(WidgetFonts.semibold(16))
                     .foregroundStyle(Theme.cream)
                     .lineLimit(1).minimumScaleFactor(0.8)
@@ -60,7 +60,7 @@ struct LineTimerLockScreenView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     VStack(spacing: 2) {
                         Button(intent: FinishLineTimerIntent()) {
-                            Text("I'm at the front")
+                            Text(attributes.isBar ? "I'm inside" : "I have my food")
                                 .font(.system(size: 15, weight: .bold))
                                 .foregroundStyle(ActivityStyle.onOrange)
                                 .padding(.horizontal, 14).padding(.vertical, 10)

@@ -8,7 +8,7 @@ public enum WaitLevel: Sendable {
         case .minutes(let m):
             switch category {
             case .nightlife: return m <= 5 ? .short : (m >= 20 ? .long : .medium)
-            default: return m <= 5 ? .short : (m >= 12 ? .long : .medium)
+            default: return m <= 7 ? .short : (m >= 15 ? .long : .medium)
             }
         case .busyness(let b):
             switch b { case .notBusy: return .short; case .moderate: return .medium; case .busy: return .long }

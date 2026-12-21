@@ -19,4 +19,6 @@ struct LineTimerAttributes: ActivityAttributes {
     var hallName: String?
     /// Minutes shown when the timer started ("We showed ~15 min").
     var shownValue: Int?
+    /// Bars: the timer ends when you are inside, not when you have food.
+    var isBar: Bool = false
 }
