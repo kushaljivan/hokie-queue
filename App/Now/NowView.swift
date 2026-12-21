@@ -109,20 +109,7 @@ struct NowView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header(snap, hasNightlife: hasNightlife, selected: selected)
-                if let s = model.shortcut {
-                    NearbyShortcutCard(shortcut: s, onOpen: select)
-                }
-                if model.showLocationCard {
-                    LocationPermissionCard().transition(.opacity)
-                }
-                if let fb = feedbackCard {
-                    FeedbackCard(
-                        feedback: fb,
-                        hallName: model.hallName(forSpot: fb.spotId),
-                        onAnswer: { a in Task { await model.answerFeedback(a) } },
-                        onFinished: { withAnimation(.easeInOut(duration: 0.3)) { feedbackCard = nil } })
-                        .transition(.opacity.combined(with: .move(edge: .top)))
-                }
+                promptCard
                 favoritesSection(engine)
                 switch selected {
                 case .dining:
@@ -133,9 +120,12 @@ struct NowView: View {
                 case .nightlife:
                     section("Main St tonight", top.filter { $0.category == .nightlife }, engine)
                 }
+                if model.showLocationOffHint {
+                    LocationOffHint().transition(.opacity)
+                }
             }
             .padding(.horizontal, 16)
-            .animation(.easeInOut(duration: 0.25), value: model.shortcut)
+            .animation(.easeInOut(duration: 0.25), value: model.prompt)
         }
         .contentMargins(.bottom, Theme.tabBarClearance, for: .scrollContent)
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -146,7 +136,8 @@ struct NowView: View {
         .defaultScrollAnchor(ProcessInfo.processInfo.environment["HQ_SCROLL_BOTTOM"] == "1" ? .bottom : .top)
         #endif
         .refreshable { await model.onForeground() }
-        .onChange(of: model.pendingFeedback, initial: true) { _, new in
+        // Feedback waits its turn: it is marked prompted only when its card is actually shown.
+        .onChange(of: model.prompt == .feedback ? model.pendingFeedback : nil, initial: true) { _, new in
             if let new, feedbackCard == nil {
                 withAnimation { feedbackCard = new }
                 model.markFeedbackShown(new)
@@ -155,6 +146,29 @@ struct NowView: View {
         .onChange(of: scenePhase) { _, phase in
             // An ignored card goes away when the app leaves; it was marked prompted, so it won't return.
             if phase == .background { feedbackCard = nil }
+        }
+    }
+
+    /// Exactly one prompt card (PromptPicker). A feedback card already on screen stays until it is answered
+    /// or dismissed, so its "Thanks!" can finish.
+    @ViewBuilder
+    private var promptCard: some View {
+        if let fb = feedbackCard {
+            FeedbackCard(
+                feedback: fb,
+                hallName: model.hallName(forSpot: fb.spotId),
+                onAnswer: { a in Task { await model.answerFeedback(a) } },
+                onFinished: { withAnimation(.easeInOut(duration: 0.3)) { feedbackCard = nil } })
+                .transition(.opacity.combined(with: .move(edge: .top)))
+        } else {
+            switch model.prompt {
+            case .locationPermission?:
+                LocationPermissionCard().transition(.opacity)
+            case .shortcut?:
+                if let s = model.shortcut { NearbyShortcutCard(shortcut: s, onOpen: select) }
+            case .feedback?, nil:
+                EmptyView()
+            }
         }
     }
 

@@ -5,7 +5,7 @@ import HokieQueueCore
 private let onOrange = Color(hex: 0x2A0A18)
 private let cardText = Color(hex: 0x2B2420)
 
-/// "See what's near you first": asks for When-In-Use location only after the user taps "Turn on".
+/// "Turn on location for the best experience": asks for When-In-Use location only after the user taps "Turn on".
 struct LocationPermissionCard: View {
     @Environment(AppModel.self) private var model
 
@@ -14,11 +14,12 @@ struct LocationPermissionCard: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Image(systemName: "location.fill").font(.system(size: 14, weight: .bold))
                     .foregroundStyle(Theme.orange)
-                Text("See what's near you first")
+                Text("Turn on location for the best experience")
                     .font(Theme.display(18, relativeTo: .headline))
                     .foregroundStyle(cardText)
+                    .fixedSize(horizontal: false, vertical: true)
             }
-            Text("Hokie Queue uses your location only while the app is open, to put nearby spots first. It's never saved or sent.")
+            Text("See what's closest, get one-tap line timing when you're at a spot, and walk times. Only used while the app is open; never saved or sent.")
                 .font(.system(size: 13.5))
                 .foregroundStyle(Theme.cardSecondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -46,6 +47,41 @@ struct LocationPermissionCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.cream))
         .padding(.top, 12)
+    }
+}
+
+/// One line at the bottom of the Now list when location was denied: Settings link, "×" hides it for good.
+struct LocationOffHint: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: "location.slash").font(.system(size: 12, weight: .semibold)).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Location is off — turn it on in Settings for nearby spots and one-tap timing")
+                    .font(.system(size: 12.5))
+                    .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                } label: {
+                    Text("Open Settings").font(.system(size: 12.5, weight: .bold)).foregroundStyle(Theme.orange)
+                }
+                .buttonStyle(.plain)
+            }
+            Spacer(minLength: 0)
+            Button { withAnimation(.easeInOut(duration: 0.25)) { model.dismissLocationOffHint() } } label: {
+                Image(systemName: "xmark").font(.system(size: 11, weight: .bold))
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .padding(.top, -6).padding(.trailing, -6)
+            .accessibilityLabel("Hide")
+        }
+        .foregroundStyle(Theme.cream.opacity(0.75))
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.black.opacity(0.18)))
+        .padding(.top, 20)
     }
 }
 

@@ -41,6 +41,11 @@ final class LocationService: NSObject, CLLocationManagerDelegate {
     var isAuthorized: Bool { fake != nil || Self.allows(authorization) }
     /// The system has granted When-In-Use (the Map's user dot needs the real permission).
     var systemAuthorized: Bool { Self.allows(authorization) }
+    /// For the Now tab's prompt card / "Location is off" hint (the DEBUG fake counts as authorized).
+    var status: LocationStatus {
+        if fake != nil || Self.allows(authorization) { return .authorized }
+        return authorization == .notDetermined ? .notDetermined : .denied
+    }
     /// The system prompt has not been shown yet.
     var canAsk: Bool { fake == nil && authorization == .notDetermined }
 

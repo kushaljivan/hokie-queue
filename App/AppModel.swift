@@ -55,6 +55,7 @@ final class AppModel {
         }
         #endif
         favoriteIds = favoritesStore.ids
+        locationHintDismissed = defaults.bool(forKey: Self.locationHintKey)
         // A Live Activity button finished/cancelled the timer (the intent runs in this process).
         NotificationCenter.default.addObserver(forName: LineTimerController.didChange, object: nil, queue: .main) { [weak self] note in
             let minutes = note.userInfo?["minutes"] as? Int
@@ -98,6 +99,7 @@ final class AppModel {
         Logger(subsystem: "HokieQueue", category: "lifecycle").notice("onForeground ran")
         #endif
         now = clock
+        startLocationWait()
         if snapshot == nil, let cached = cache.load() { apply(cached) }
         #if DEBUG
         seedDebugLastView()
@@ -293,11 +295,45 @@ final class AppModel {
     // MARK: Location
 
     private static let locationCardKey = "locationCardSnoozedUntil"
-    static let locationCardSnooze: TimeInterval = 14 * 24 * 3600
+    static let locationCardSnooze: TimeInterval = PromptPicker.locationSnooze
     private static let shortcutDismissalsKey = "shortcutDismissals"
+    private static let locationHintKey = "locationOffHintDismissed"
 
-    /// Show the location permission card: never asked yet, and not snoozed with "Not now".
-    var showLocationCard: Bool { location.canAsk && Date() >= locationCardSnoozedUntil }
+    /// The one prompt card under the timer banner: location permission, else "You're at…", else feedback.
+    var prompt: Prompt? {
+        PromptPicker.pick(timerRunning: activeTimer != nil, locationStatus: location.status,
+                          snoozedUntil: locationCardSnoozedUntil, shortcut: shortcut != nil,
+                          feedbackDue: pendingFeedback != nil && locationSettled, now: Date())
+    }
+
+    /// With location allowed, the feedback card waits for the first fix (at most 3 s after foregrounding),
+    /// so a "You're at…" card that is about to appear isn't pre-empted by it.
+    var locationSettled: Bool {
+        location.status != .authorized || location.location != nil || locationWaitOver
+    }
+    private var locationWaitOver = false
+    private var locationWaitToken = 0
+
+    private func startLocationWait() {
+        locationWaitOver = false
+        locationWaitToken += 1
+        let token = locationWaitToken
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3))
+            if let self, self.locationWaitToken == token { self.locationWaitOver = true }
+        }
+    }
+
+    /// "Location is off" one-liner at the bottom of the Now list (until dismissed for good).
+    private var locationHintDismissed = false
+    var showLocationOffHint: Bool {
+        PromptPicker.showsLocationOffHint(locationStatus: location.status, dismissed: locationHintDismissed)
+    }
+
+    func dismissLocationOffHint() {
+        locationHintDismissed = true
+        defaults.set(true, forKey: Self.locationHintKey)
+    }
 
     func snoozeLocationCard() {
         locationCardSnoozedUntil = Date().addingTimeInterval(Self.locationCardSnooze)
