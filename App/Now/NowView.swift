@@ -20,7 +20,17 @@ struct NowView: View {
         return f
     }()
 
-    static func sorted(_ spots: [Spot], engine: EstimateEngine, now: Date) -> [(Spot, CardInfo)] {
+    /// Open before closed; with a location, nearest first instead (spots without coordinates keep their
+    /// order, after the rest) and each card gets a walk caption.
+    static func sorted(_ spots: [Spot], engine: EstimateEngine, now: Date,
+                       location: GeoPoint? = nil, all: [Spot] = []) -> [(Spot, CardInfo)] {
+        if let location {
+            return Nearby.sortedByDistance(spots, from: location, spots: all).map { spot in
+                var info = CardInfo.make(spot, engine: engine, now: now)
+                info.walk = Nearby.distance(from: location, to: spot, spots: all).flatMap(Nearby.walkCaption(meters:))
+                return (spot, info)
+            }
+        }
         let items = spots.map { ($0, CardInfo.make($0, engine: engine, now: now)) }
         return items.filter { !$0.1.isClosed } + items.filter { $0.1.isClosed }   // stable partition
     }
@@ -98,6 +108,9 @@ struct NowView: View {
         return ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 header(snap, hasNightlife: hasNightlife, selected: selected)
+                if model.showLocationCard {
+                    LocationPermissionCard().transition(.opacity)
+                }
                 if let fb = feedbackCard {
                     FeedbackCard(
                         feedback: fb,
@@ -120,8 +133,12 @@ struct NowView: View {
         }
         .contentMargins(.bottom, Theme.tabBarClearance, for: .scrollContent)
         .safeAreaInset(edge: .top, spacing: 0) {
-            TimerBanner { spot in path.append(spot) }
-                .animation(.easeInOut(duration: 0.25), value: model.activeTimer)
+            VStack(spacing: 0) {
+                TimerBanner { spot in path.append(spot) }
+                if let s = model.shortcut { NearbyShortcutCard(shortcut: s) }
+            }
+            .animation(.easeInOut(duration: 0.25), value: model.activeTimer)
+            .animation(.easeInOut(duration: 0.25), value: model.shortcut)
         }
         #if DEBUG
         .defaultScrollAnchor(ProcessInfo.processInfo.environment["HQ_SCROLL_BOTTOM"] == "1" ? .bottom : .top)
@@ -189,7 +206,8 @@ struct NowView: View {
                 .foregroundStyle(Theme.cream.opacity(0.8))
                 .padding(.horizontal, 4).padding(.top, 16).padding(.bottom, 7)
             VStack(spacing: 8) {
-                ForEach(Self.sorted(spots, engine: engine, now: model.now), id: \.0.id) { spot, info in
+                ForEach(Self.sorted(spots, engine: engine, now: model.now, location: model.userLocation,
+                                    all: model.snapshot?.spots ?? []), id: \.0.id) { spot, info in
                     Button { select(spot) } label: { SpotCard(info: info) }
                         .buttonStyle(.plain)
                 }

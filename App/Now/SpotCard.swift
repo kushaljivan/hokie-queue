@@ -17,6 +17,8 @@ struct CardInfo {
     var barPercent: Int?
     var isClosed: Bool
     var isHall: Bool
+    /// "3 min walk" when location is known (Now tab only).
+    var walk: String? = nil
 }
 
 extension CardInfo {
@@ -101,6 +103,13 @@ struct SpotCard: View {
                         .foregroundStyle(Theme.cardSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let w = info.walk {
+                    Label(w, systemImage: "figure.walk")
+                        .font(.system(size: 11.5, weight: .semibold))
+                        .labelStyle(WalkLabelStyle())
+                        .foregroundStyle(Theme.cardSecondary)
+                        .padding(.top, 1)
+                }
                 if let p = info.barPercent, !info.isClosed { OccupancyBar(percent: p, level: info.badge.dimmed ? nil : info.badge.level) .padding(.top, 5) }
             }
             Spacer(minLength: 8)
@@ -116,6 +125,13 @@ struct SpotCard: View {
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.cream))
         .opacity(info.isClosed ? 0.5 : 1)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Tight icon + text for the walk caption.
+private struct WalkLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 3) { configuration.icon.font(.system(size: 10, weight: .bold)); configuration.title }
     }
 }
 

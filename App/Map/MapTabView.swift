@@ -22,10 +22,8 @@ struct MapTabView: View {
 
     private func pins() -> [Pin] {
         guard let snap = model.snapshot, let engine = model.engine else { return [] }
-        var spots = snap.spots.filter { $0.active && $0.parentId == nil }
-        #if DEBUG
-        spots = Self.withDebugCoordinates(spots)
-        #endif
+        // DEBUG HQ_PREVIEW_COORDS coordinates are filled in by AppModel when the snapshot is applied.
+        let spots = snap.spots.filter { $0.active && $0.parentId == nil }
         return spots.compactMap { spot in
             guard let lat = spot.latitude, let lon = spot.longitude else { return nil }
             let coord = CLLocationCoordinate2D(latitude: lat, longitude: lon)
@@ -66,6 +64,8 @@ struct MapTabView: View {
         let hasCoords = !pins.isEmpty
         ZStack(alignment: .top) {
             Map(position: $position) {
+                // System blue dot; only with When-In-Use permission (MapKit stops it in the background).
+                if model.location.systemAuthorized { UserAnnotation() }
                 ForEach(pins) { pin in
                     Annotation(coordinate: pin.coordinate, anchor: .bottom) {
                         pinView(pin)
@@ -117,23 +117,6 @@ struct MapTabView: View {
         .buttonStyle(.plain)
         .accessibilityLabel("\(pin.spot.name), \(pin.accessibilityValue ?? pin.waitText ?? "no estimate")")
     }
-
-    #if DEBUG
-    /// DEBUG/FAKE: HQ_PREVIEW_COORDS=1 injects approximate positions (in memory only) for the first
-    /// few top-level spots that have none, so pins can be exercised before real coordinates exist.
-    private static func withDebugCoordinates(_ spots: [Spot]) -> [Spot] {
-        guard ProcessInfo.processInfo.environment["HQ_PREVIEW_COORDS"] == "1" else { return spots }
-        let fake: [(Double, Double)] = [
-            (37.2290, -80.4190), (37.2270, -80.4245), (37.2310, -80.4225), (37.2252, -80.4210),
-            (37.2335, -80.4260), (37.2262, -80.4172), (37.2300, -80.4290), (37.2240, -80.4270),
-        ]
-        var out = spots
-        for i in out.indices where i < fake.count && out[i].latitude == nil {
-            out[i].latitude = fake[i].0; out[i].longitude = fake[i].1
-        }
-        return out
-    }
-    #endif
 }
 
 private struct SpotSheet: View {

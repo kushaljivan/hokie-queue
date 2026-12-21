@@ -25,6 +25,13 @@ final class AppModel {
     private let defaults: UserDefaults
     private var feedbackChecked = false
 
+    /// When-In-Use location while the app is active (memory only; never saved or sent).
+    let location = LocationService()
+    /// "You're at" card dismissed per spot (memory only): hidden until >150 m away or 2 h.
+    private var shortcutDismissed: [String: Date] = [:]
+    /// "See what's near you first" card: "Not now" hides it until this date.
+    private var locationCardSnoozedUntil: Date
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let caches = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
@@ -32,6 +39,7 @@ final class AppModel {
         lastViewStore = LastViewStore(defaults: defaults)
         timerController = defaults === UserDefaults.standard ? .shared : LineTimerController(defaults: defaults)
         api = AppConfig.makeAPI()
+        locationCardSnoozedUntil = defaults.object(forKey: Self.locationCardKey) as? Date ?? .distantPast
         activeTimer = timerController.current(at: liveNow())
         // A Live Activity button finished/cancelled the timer (the intent runs in this process).
         NotificationCenter.default.addObserver(forName: LineTimerController.didChange, object: nil, queue: .main) { [weak self] note in
@@ -39,6 +47,7 @@ final class AppModel {
             let spotId = note.userInfo?["spotId"] as? String
             MainActor.assumeIsolated { self?.timerChangedElsewhere(minutes: minutes, spotId: spotId) }
         }
+        location.onUpdate = { [weak self] in self?.expireShortcutDismissals() }
     }
 
     #if DEBUG
@@ -242,6 +251,53 @@ final class AppModel {
     private static var activityForced = false
     #endif
 
+    // MARK: Location
+
+    private static let locationCardKey = "locationCardSnoozedUntil"
+    static let locationCardSnooze: TimeInterval = 14 * 24 * 3600
+    static let shortcutDismissFor: TimeInterval = 2 * 3600
+    static let shortcutDismissClearMeters: Double = 150
+
+    /// Show the location permission card: never asked yet, and not snoozed with "Not now".
+    var showLocationCard: Bool { location.canAsk && Date() >= locationCardSnoozedUntil }
+
+    func snoozeLocationCard() {
+        locationCardSnoozedUntil = Date().addingTimeInterval(Self.locationCardSnooze)
+        defaults.set(locationCardSnoozedUntil, forKey: Self.locationCardKey)
+    }
+
+    /// Current location when it can be used (nil without permission, or while backgrounded).
+    var userLocation: GeoPoint? { location.isAuthorized ? location.location : nil }
+
+    /// "You're at Squires": only when no timer runs and the card wasn't dismissed for the nearest spot.
+    var shortcut: Shortcut? {
+        guard activeTimer == nil, let loc = userLocation, let snapshot, let engine,
+              let s = Nearby.shortcutOptions(snapshot: snapshot, location: loc, at: now, engine: engine) else { return nil }
+        if let at = shortcutDismissed[s.nearest.id], Date().timeIntervalSince(at) < Self.shortcutDismissFor { return nil }
+        return s
+    }
+
+    /// "×": hide the card for every spot it named.
+    func dismissShortcut(_ s: Shortcut) {
+        for spot in s.titleSpots { shortcutDismissed[spot.id] = Date() }
+    }
+
+    private func expireShortcutDismissals() {
+        guard !shortcutDismissed.isEmpty, let loc = location.location, let spots = snapshot?.spots else { return }
+        for (id, at) in shortcutDismissed {
+            let far = spot(id: id).flatMap { Nearby.distance(from: loc, to: $0, spots: spots) }
+                .map { $0 > Self.shortcutDismissClearMeters } ?? true
+            if far || Date().timeIntervalSince(at) >= Self.shortcutDismissFor { shortcutDismissed[id] = nil }
+        }
+    }
+
+    /// Walk caption for a Now card, when location is known and the spot is within 2 km.
+    func walkCaption(for spot: Spot) -> String? {
+        guard let loc = userLocation, let spots = snapshot?.spots,
+              let d = Nearby.distance(from: loc, to: spot, spots: spots) else { return nil }
+        return Nearby.walkCaption(meters: d)
+    }
+
     /// Spot requested by a `hokiequeue://spot/<id>` link; NowView opens it and clears this.
     var openSpotRequest: String?
 
@@ -259,6 +315,38 @@ final class AppModel {
         activeTimer = t
     }
 
+    /// DEBUG/FAKE: HQ_PREVIEW_COORDS=1 fills in coordinates (in memory only) for top-level spots that have
+    /// none: the seed's OpenStreetMap positions by id (supabase/seed/spots.csv), else approximate filler
+    /// positions for the first few, so the Map pins and nearby features can be exercised before real
+    /// coordinates are live.
+    static func withDebugCoordinates(_ spots: [Spot]) -> [Spot] {
+        guard ProcessInfo.processInfo.environment["HQ_PREVIEW_COORDS"] == "1" else { return spots }
+        let seed: [String: (Double, Double)] = [
+            "turner-place": (37.23116, -80.42276), "squires": (37.22959, -80.41796),
+            "west-end": (37.22325, -80.42201), "perry-place": (37.22945, -80.42606),
+            "hokie-grill": (37.22682, -80.41854), "dietrick-first-floor": (37.22454, -80.42111),
+            "d2": (37.22454, -80.42111), "owens": (37.22671, -80.41879),
+            "tots": (37.22965, -80.41645), "centros": (37.23006, -80.41485),
+            "sharkeys": (37.23063, -80.41514), "the-coop": (37.23041, -80.41524),
+            "tiger-den": (37.23003, -80.41483), "hokie-house": (37.23134, -80.41557),
+        ]
+        let filler: [(Double, Double)] = [
+            (37.2290, -80.4190), (37.2270, -80.4245), (37.2310, -80.4225), (37.2252, -80.4210),
+            (37.2335, -80.4260), (37.2262, -80.4172), (37.2300, -80.4290), (37.2240, -80.4270),
+        ]
+        var out = spots
+        var nextFiller = 0
+        for i in out.indices where out[i].parentId == nil && out[i].latitude == nil {
+            if let c = seed[out[i].id] {
+                out[i].latitude = c.0; out[i].longitude = c.1
+            } else if out[i].category != .gym, nextFiller < filler.count {
+                out[i].latitude = filler[nextFiller].0; out[i].longitude = filler[nextFiller].1
+                nextFiller += 1
+            }
+        }
+        return out
+    }
+
     /// HQ_SEED_LASTVIEW=<spot id>: record a view of that spot 20 min before the current (fake) time,
     /// so it is past FeedbackPolicy.minimumAge. Needs an engine.
     @discardableResult
@@ -271,6 +359,10 @@ final class AppModel {
     #endif
 
     private func apply(_ s: Snapshot) {
+        var s = s
+        #if DEBUG
+        s.spots = Self.withDebugCoordinates(s.spots)
+        #endif
         snapshot = s
         engine = EstimateEngine(snapshot: s)
     }

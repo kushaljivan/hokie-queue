@@ -33,6 +33,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         UIAppFonts: [FrauncesHQ-SemiBold.ttf, FrauncesHQ-ExtraBold.ttf]
         NSSupportsLiveActivities: true
+        NSLocationWhenInUseUsageDescription: Hokie Queue uses your location while the app is open to show nearby spots first and offer to time your line. It's never saved or sent anywhere.
         CFBundleURLTypes:
           - CFBundleURLName: com.kushaljivan.hokiequeue
             CFBundleURLSchemes: [hokiequeue]

@@ -33,7 +33,9 @@ struct HokieQueueApp: App {
                 .tint(Theme.orange)
                 .task { await model.onForeground() }
         }
-        .onChange(of: scenePhase) { _, phase in
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            // Location only while the app is open: start when active, stop when backgrounded.
+            if phase == .active { model.location.start() } else if phase == .background { model.location.stop() }
             if phase == .background {
                 wasBackgrounded = true
                 model.markBackgrounded()
