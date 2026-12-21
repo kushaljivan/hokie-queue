@@ -465,6 +465,15 @@
     // },
   },
 
+  // Per-function settings (same as [functions.<name>] in config.toml).
+  "functions": {
+    // Called by pg_cron with an x-cron-secret header (no user JWT), so the gateway must not
+    // require one. The function itself rejects requests without the matching CRON_SECRET.
+    "fetch-gyms": {
+      "verify_jwt": false
+    }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,

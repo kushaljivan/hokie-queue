@@ -25,3 +25,23 @@ Dashboard > Table Editor > `feedback_summary` (last 30 days, counts of lower/rig
 
 ## Adding new tables or functions
 Default privileges for `anon`/`authenticated` on new objects in `public` are revoked (migration 0002). Every new table, sequence, view or function needs explicit `grant`s (and RLS policies) or the app cannot reach it. Feedback inserts are column-limited: anon may set only spot_id, install_id, shown_value, weekday, slot_start, answer.
+
+## Gym fetcher
+`functions/fetch-gyms` scrapes the rec-center occupancy page every 5 minutes (pg_cron job from `migrations/0003_cron.sql`) and inserts one row per gym into `gym_readings`.
+
+- **No JWT verification.** pg_cron calls it without a user JWT, so `config.jsonc` sets `functions.fetch-gyms.verify_jwt = false`. It is protected instead by the `x-cron-secret` header: the function compares it (constant-time) with its function secret `CRON_SECRET`, and the cron job reads the same value from Vault (`cron_secret`). Both are set out-of-band and never committed. Requests without the right header get 401.
+- **Redeploy:** `supabase functions deploy fetch-gyms`. The CLI now reads `verify_jwt = false` from `config.jsonc`, so no `--no-verify-jwt` flag is needed (passing it is harmless). If you rotate the secret, update both `supabase secrets set CRON_SECRET=...` and the Vault secret `cron_secret` to the same value.
+- **Health check** (save in Dashboard > SQL Editor as "Gym feed health"):
+
+```sql
+select s.id as spot_id,
+       max(r.fetched_at)                                              as latest_fetched_at,
+       now() - max(r.fetched_at)                                      as age,
+       count(r.*) filter (where r.fetched_at > now() - interval '1 hour') as rows_last_hour
+from public.spots s
+left join public.gym_readings r on r.spot_id = s.id
+where s.category = 'gym' and s.active
+group by s.id
+order by s.id;
+```
+Expect `rows_last_hour` around 12 per gym. If `age` is more than 15 minutes while the gyms are open, the feed is broken: check Dashboard > Edge Functions > fetch-gyms > Logs (401 means the two secrets differ) and `select * from cron.job_run_details order by start_time desc limit 10;`. The app already treats readings older than 20 minutes as stale and never shows them as live.
