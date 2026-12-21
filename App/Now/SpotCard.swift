@@ -126,7 +126,7 @@ struct WaitBadge: View {
         let c = Theme.colors(for: badge.level)
         Group {
             if badge.pill {
-                Text(badge.text).font(.system(size: 13, weight: .heavy))
+                Text(badge.text).font(Theme.display(14, relativeTo: .subheadline))
                     .padding(.horizontal, 12).padding(.vertical, 7)
                     .background(Capsule().fill(c.bg))
             } else if badge.small {
@@ -139,7 +139,7 @@ struct WaitBadge: View {
                     .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(c.bg))
             } else {
                 HStack(alignment: .firstTextBaseline, spacing: 2) {
-                    Text(badge.text).font(.system(size: 19, weight: .heavy)).monospacedDigit()
+                    Text(badge.text).font(Theme.display(21, relativeTo: .title3)).monospacedDigit()
                     if let u = badge.unit { Text(u).font(.system(size: 11, weight: .bold)).opacity(0.8) }
                 }
                 .padding(.horizontal, 10).padding(.vertical, 5)

@@ -20,6 +20,15 @@ enum Theme {
     static let cardSecondary = Color(hex: 0x7A6C60)
     static let deepMaroon = Color(hex: 0x3D0D22)
 
+    /// Fraunces (SIL OFL, bundled in App/Fonts) for titles and big numbers; SF for everything else.
+    /// Scales with Dynamic Type relative to `style`.
+    static func display(_ size: CGFloat, relativeTo style: Font.TextStyle = .title) -> Font {
+        .custom("FrauncesHQ-ExtraBold", size: size, relativeTo: style)
+    }
+    static func displaySemibold(_ size: CGFloat, relativeTo style: Font.TextStyle = .body) -> Font {
+        .custom("FrauncesHQ-SemiBold", size: size, relativeTo: style)
+    }
+
     static let background = LinearGradient(
         colors: [Color(hex: 0x5A1330), Color(hex: 0x3D0D22), Color(hex: 0x2A0A18)],
         startPoint: .top, endPoint: .bottom)

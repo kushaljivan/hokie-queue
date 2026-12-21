@@ -133,7 +133,7 @@ struct NowView: View {
                         .font(.system(size: 12, weight: .semibold)).tracking(0.8)
                         .foregroundStyle(Theme.cream.opacity(0.75))
                     Text("Hokie Queue")
-                        .font(.system(size: 30, weight: .heavy))
+                        .font(Theme.display(32, relativeTo: .largeTitle))
                         .foregroundStyle(.white)
                 }
                 Spacer()

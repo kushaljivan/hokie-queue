@@ -14,6 +14,15 @@ struct HokieQueueApp: App {
         bar.backgroundColor = UIColor(red: 0x3D / 255, green: 0x0D / 255, blue: 0x22 / 255, alpha: 1)
         UITabBar.appearance().standardAppearance = bar
         UITabBar.appearance().scrollEdgeAppearance = bar
+
+        // Fraunces for navigation titles (hall pages, Later today, About).
+        let nav = UINavigationBar.appearance()
+        if let large = UIFont(name: "FrauncesHQ-ExtraBold", size: 34) {
+            nav.largeTitleTextAttributes = [.font: UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: large), .foregroundColor: UIColor.white]
+        }
+        if let small = UIFont(name: "FrauncesHQ-SemiBold", size: 18) {
+            nav.titleTextAttributes = [.font: UIFontMetrics(forTextStyle: .headline).scaledFont(for: small), .foregroundColor: UIColor.white]
+        }
     }
 
     var body: some Scene {

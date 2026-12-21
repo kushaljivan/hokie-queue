@@ -54,7 +54,7 @@ struct SpotDetailView: View {
                     .foregroundStyle(Theme.cream.opacity(0.65))
             }
             Text(spot.name)
-                .font(.system(size: 28, weight: .heavy))
+                .font(Theme.display(30, relativeTo: .largeTitle))
                 .foregroundStyle(Theme.cream)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -65,7 +65,7 @@ struct SpotDetailView: View {
         return VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline, spacing: 4) {
                 Text(r.primaryText)
-                    .font(.system(size: r.unitText == nil && level == nil ? 26 : 48, weight: .heavy))
+                    .font(Theme.display(r.unitText == nil && level == nil ? 28 : 52, relativeTo: .largeTitle))
                     .monospacedDigit()
                 if let u = r.unitText { Text(u).font(.system(size: 20, weight: .bold)).opacity(0.8) }
             }

@@ -160,7 +160,7 @@ struct LaterTodayView: View {
         return HStack(spacing: 8) {
             Text(time).font(.system(size: 16, weight: .semibold)).foregroundStyle(fg)
             Text("·").foregroundStyle(isBest ? Color.white.opacity(0.8) : Theme.cardSecondary)
-            Text(value).font(.system(size: 16, weight: .bold)).foregroundStyle(isBest ? Color.white : c.fg)
+            Text(value).font(Theme.displaySemibold(17)).foregroundStyle(isBest ? Color.white : c.fg)
             Spacer(minLength: 8)
             if isBest {
                 Text("Best time").font(.system(size: 12, weight: .heavy))
