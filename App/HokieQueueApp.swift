@@ -54,7 +54,7 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $tab) {
             NowView().tabItem { Label("Now", systemImage: "clock") }.tag(0)
-            MapTab().tabItem { Label("Map", systemImage: "map") }.tag(1)
+            MapTabView().tabItem { Label("Map", systemImage: "map") }.tag(1)
             LaterTodayView().tabItem { Label("Later today", systemImage: "calendar") }.tag(2)
         }
         .tint(Theme.orange)
@@ -79,14 +79,5 @@ struct OfflineLabel: View {
             .foregroundStyle(Theme.cream.opacity(0.85))
             .padding(.horizontal, 12).padding(.vertical, 6)
             .background(Capsule().fill(.black.opacity(0.25)))
-    }
-}
-
-struct MapTab: View {
-    var body: some View {
-        NavigationStack {
-            ScreenBackground { Text("Map coming soon").foregroundStyle(Theme.cream) }
-                .navigationTitle("Map")
-        }
     }
 }
