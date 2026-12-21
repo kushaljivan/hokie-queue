@@ -8,6 +8,7 @@ struct HokieQueueApp: App {
     @Environment(\.scenePhase) private var scenePhase
     @State private var wasBackgrounded = false
     @State private var showSplash = true
+    @State private var showApp = false
 
     init() {
         let bar = UITabBarAppearance()
@@ -28,14 +29,28 @@ struct HokieQueueApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
-                .environment(model)
-                .preferredColorScheme(.dark)
-                .tint(Theme.orange)
-                .task { await model.onForeground() }
-                .overlay {
-                    if showSplash { LaunchSplash { showSplash = false } }
+            ZStack {
+                // The app is mounted once the logo starts shrinking, so the floating tab bar
+                // never shows through the splash.
+                if showApp {
+                    RootView()
+                        .environment(model)
+                        .transition(.opacity)
                 }
+                if showSplash {
+                    LaunchSplash(isReady: model.snapshot != nil,
+                                 onShrink: { withAnimation(.easeOut(duration: 0.3)) { showApp = true } },
+                                 onFinished: { showSplash = false })
+                        .zIndex(1)
+                }
+            }
+            .preferredColorScheme(.dark)
+            .tint(Theme.orange)
+            .task { await model.onForeground() }
+            // A widget / Live Activity tap can arrive while the splash is still up (RootView not mounted yet).
+            .onOpenURL { url in
+                if !showApp, let id = DeepLink.spotId(from: url) { model.openSpotRequest = id }
+            }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             // Location only while the app is open: start when active, stop when backgrounded.

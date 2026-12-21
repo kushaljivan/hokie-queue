@@ -42,5 +42,5 @@ c.drawLinearGradient(grad, start: CGPoint(x: 0, y: CGFloat(S)), end: CGPoint(x: 
 drawMark(c, CGFloat(S))
 save(c, a[1])
 let l = context(384, opaque: false)
-drawMark(l, 384, inset: 96)
+drawMark(l, 384, inset: 48)
 save(l, a[2])
